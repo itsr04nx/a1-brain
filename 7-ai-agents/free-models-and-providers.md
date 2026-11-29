@@ -2,7 +2,7 @@
 
 All models below are available through **OpenCode CLI** (`/home/ubuntu/.opencode/bin/opencode`) and **OpenCode API Server** (`opencode.service` on port `4096`), authenticated via **OpenCode Console (`Personal`)**.
 
-Total free / included-tier models: **103** across **6** providers.
+Total free / included-tier models: **128** across **8** providers.
 
 ---
 
@@ -94,3 +94,34 @@ Two Ollama Cloud accounts are configured for redundancy/rate-limit distribution.
 - `mistral-large-3:675b`, `mistral-large-4`
 - `muse-spark-open`
 - `nemotron-3-nano:30b`, `nemotron-3-super`, `nemotron-3-ultra`
+
+## 7. `console-cerebras` (2 Models — Cerebras Free Tier)
+
+- `console-cerebras/gpt-oss-120b`
+- `console-cerebras/qwen-3.8-27b`
+
+## 8. `console-z-ai` (23 Models — Z.AI)
+
+- `console-z-ai/glm-4-32b-0414-128k`
+- `console-z-ai/glm-4.5`
+- `console-z-ai/glm-4.5-air`
+- `console-z-ai/glm-4.5-airx`
+- `console-z-ai/glm-4.5-flash`
+- `console-z-ai/glm-4.5-x`
+- `console-z-ai/glm-4.5v`
+- `console-z-ai/glm-4.6`
+- `console-z-ai/glm-4.6v`
+- `console-z-ai/glm-4.6v-flash`
+- `console-z-ai/glm-4.6v-flashx`
+- `console-z-ai/glm-4.7`
+- `console-z-ai/glm-4.7-flash`
+- `console-z-ai/glm-4.7-flashx`
+- `console-z-ai/glm-5`
+- `console-z-ai/glm-5-turbo`
+- `console-z-ai/glm-5.1`
+- `console-z-ai/glm-5.2`
+- `console-z-ai/glm-5.3`
+- `console-z-ai/glm-5.3-flash`
+- `console-z-ai/glm-5.3-flashx`
+- `console-z-ai/glm-5.3-flashx-legal`
+- `console-z-ai/glm-5v-turbo`
