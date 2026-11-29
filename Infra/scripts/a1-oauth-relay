@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+import http.server
+import json
+import re
+import socketserver
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BIND_HOST = "172.30.0.1"
+BIND_PORT = 8787
+
+
+def extract_summary(body: str) -> str:
+    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.I | re.S)
+    msg = re.search(r"id=.oc-message.[^>]*>(.*?)</p>", body, re.I | re.S)
+    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.I | re.S)
+    parts = []
+    for m in (h1, msg):
+        if m:
+            txt = re.sub(r"<[^>]+>", "", m.group(1)).strip()
+            if txt:
+                parts.append(txt)
+    if parts:
+        return " — ".join(parts)[:300]
+    if title:
+        return re.sub(r"<[^>]+>", "", title.group(1)).strip()[:200]
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()[:200]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code: int, payload: dict):
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/health":
+            self._send(200, {"ok": True})
+        else:
+            self._send(404, {"ok": False, "error": "not_found"})
+
+    def do_POST(self):
+        if self.path != "/forward":
+            self._send(404, {"ok": False, "error": "not_found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            raw_url = str(body.get("url", "")).strip()
+        except Exception:
+            self._send(400, {"ok": False, "error": "invalid_json"})
+            return
+
+        parsed = urllib.parse.urlparse(raw_url)
+        if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
+            self._send(400, {"ok": False, "error": "only http://127.0.0.1:<port>/... allowed"})
+            return
+        if not parsed.port or parsed.port < 1024 or parsed.port > 65535:
+            self._send(400, {"ok": False, "error": "port must be 1024-65535"})
+            return
+
+        target = urllib.parse.urlunparse(("http", f"127.0.0.1:{parsed.port}", parsed.path or "/", "", parsed.query, ""))
+        try:
+            req = urllib.request.Request(target, method="GET")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                text = resp.read(65536).decode("utf-8", errors="replace")
+                self._send(200, {
+                    "ok": True,
+                    "status_code": resp.status,
+                    "message": extract_summary(text) or f"HTTP {resp.status}",
+                })
+        except urllib.error.HTTPError as exc:
+            text = exc.read(65536).decode("utf-8", errors="replace")
+            self._send(200, {
+                "ok": 200 <= exc.code < 400,
+                "status_code": exc.code,
+                "message": extract_summary(text) or f"HTTP {exc.code}",
+            })
+        except urllib.error.URLError as exc:
+            reason = str(exc.reason)
+            err = "connection_refused" if "Connection refused" in reason else reason
+            self._send(502, {"ok": False, "error": err})
+        except Exception as exc:
+            self._send(502, {"ok": False, "error": str(exc)})
+
+
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer((BIND_HOST, BIND_PORT), Handler).serve_forever()

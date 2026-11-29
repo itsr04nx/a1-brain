@@ -42,6 +42,15 @@
       isAllowed: (u) => u.isAdmin
     },
     {
+      id: 'metrics',
+      name: 'Cluster Metrics',
+      url: 'https://metrics.rohan.run.place/',
+      subdomain: 'metrics.rohan.run.place',
+      category: 'Infrastructure',
+      logo: '/portal/icons/metrics.svg',
+      isAllowed: (u) => u.isAdmin
+    },
+    {
       id: 'status',
       name: 'System Status',
       url: 'https://status.rohan.run.place/',
@@ -88,7 +97,7 @@
     },
     {
       id: 'openhands',
-      name: 'OpenHands AI',
+      name: 'OpenHands AI (Maintenance)',
       url: 'https://openhands.rohan.run.place/',
       subdomain: 'openhands.rohan.run.place',
       category: 'AI Tools',

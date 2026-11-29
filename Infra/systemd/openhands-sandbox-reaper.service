@@ -1,0 +1,7 @@
+[Unit]
+Description=Terminate inactive OpenHands sandboxes after 10 minutes
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/openhands-sandbox-reaper

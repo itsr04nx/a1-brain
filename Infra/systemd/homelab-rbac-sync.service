@@ -1,0 +1,7 @@
+[Unit]
+Description=Dynamic Authelia & LLDAP App-Group RBAC Sync
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/homelab-rbac-sync

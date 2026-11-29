@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch Authelia configuration.yml for new apps
+
+[Path]
+PathModified=/home/ubuntu/Workspace/authelia/config/configuration.yml
+
+[Install]
+WantedBy=multi-user.target

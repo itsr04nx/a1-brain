@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""
+Terminate inactive OpenHands sandbox containers (oh-agent-server-*) after 10 minutes of inactivity.
+
+Activity signals (any resets the 10-minute idle timer):
+- Non-healthcheck log lines emitted in the last 120 seconds
+- Container CPU usage >= 2.0%
+- Container started less than 10 minutes ago
+"""
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import time
+
+STATE_FILE = "/var/lib/openhands-sandbox-reaper.json"
+IDLE_SECONDS = 600  # 10 minutes
+LOG_WINDOW = "125s"
+CPU_THRESHOLD = 2.0
+HEALTH_RE = re.compile(r"GET /(?:health|alive|ready|metrics)\b", re.I)
+
+
+def load_state() -> dict:
+    if os.path.exists(STATE_FILE):
+        try:
+            with open(STATE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+def save_state(state: dict) -> None:
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+    os.replace(tmp, STATE_FILE)
+
+
+def running_sandboxes() -> list[str]:
+    out = subprocess.check_output(
+        ["docker", "ps", "--filter", "name=^/oh-agent-server-", "--format", "{{.Names}}"],
+        text=True,
+    )
+    return [x.strip() for x in out.splitlines() if x.strip()]
+
+
+def container_uptime_seconds(name: str, now: float) -> float:
+    started = subprocess.check_output(
+        ["docker", "inspect", "-f", "{{.State.StartedAt}}", name],
+        text=True,
+    ).strip()
+    # Handle RFC3339Nano e.g. 2026-11-22T15:41:00.123456789Z
+    started = re.sub(r"\.\d+Z$", "+00:00", started).replace("Z", "+00:00")
+    dt = datetime.datetime.fromisoformat(started)
+    return max(0.0, now - dt.timestamp())
+
+
+def cpu_percent(name: str) -> float:
+    out = subprocess.check_output(
+        ["docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}", name],
+        text=True,
+    ).strip().rstrip("%")
+    try:
+        return float(out)
+    except ValueError:
+        return 0.0
+
+
+def has_recent_activity_logs(name: str) -> bool:
+    p = subprocess.run(
+        ["docker", "logs", "--since", LOG_WINDOW, name],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    for line in p.stdout.splitlines():
+        s = line.strip()
+        if s and not HEALTH_RE.search(s):
+            return True
+    return False
+
+
+def main() -> None:
+    now = time.time()
+    state = load_state()
+    active_names = running_sandboxes()
+
+    # Prune stopped containers from state
+    for k in list(state.keys()):
+        if k not in active_names:
+            del state[k]
+
+    for name in active_names:
+        try:
+            uptime = container_uptime_seconds(name, now)
+            if name not in state:
+                state[name] = now
+            if uptime < IDLE_SECONDS:
+                # Never terminate before 10m of uptime
+                continue
+
+            active = has_recent_activity_logs(name) or (cpu_percent(name) >= CPU_THRESHOLD)
+            if active:
+                state[name] = now
+                continue
+
+            idle_for = now - state[name]
+            if idle_for >= IDLE_SECONDS:
+                print(f"[openhands-sandbox-reaper] Stopping idle sandbox {name} (idle {int(idle_for)}s)")
+                subprocess.run(["docker", "stop", "-t", "15", name], check=False)
+                state.pop(name, None)
+        except Exception as exc:
+            print(f"[openhands-sandbox-reaper] Warning checking {name}: {exc}")
+
+    save_state(state)
+
+
+if __name__ == "__main__":
+    main()

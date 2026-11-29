@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # /usr/local/bin/backup-user-workspaces.sh
-# Enterprise backup service for Selkies / Firefox user workspace volumes.
-# Captures user documents, downloads, IDE workspaces, mailboxes, and Firefox profiles.
-# Excludes heavy re-downloadable binaries (proot-apps) and transient caches.
+# Smart bare-minimum backup for Selkies / Firefox user workspace volumes.
+# Backs up only user-specific state (profiles, SSH, configs, downloads, workspace)
+# and excludes re-downloadable app runtimes, browser/Electron caches, and telemetry.
 
 set -uo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
@@ -10,8 +10,8 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 BACKUP_DIR="/home/ubuntu/Backups/user-workspaces"
 LOG="/var/log/workspace-backup.log"
 DATE=$(date +%Y%m%d_%H%M%S)
-RETENTION_DAYS=7
-MIN_FREE_KB=5242880 # 5 GB safety margin
+KEEP_PER_USER=2
+MIN_FREE_KB=3145728 # 3 GB safety margin
 
 mkdir -p "$BACKUP_DIR"
 chown ubuntu:ubuntu "$BACKUP_DIR"
@@ -23,45 +23,76 @@ fi
 exec >>"$LOG" 2>&1
 
 echo "=================================================="
-echo "=== Workspace Backup Started: $(date -Is) ==="
+echo "=== Smart Workspace Backup Started: $(date -Is) ==="
 echo "=================================================="
 
-# Check disk space
 avail_kb=$(df --output=avail / | tail -1 | tr -d ' ')
 if [ "${avail_kb:-0}" -lt "$MIN_FREE_KB" ]; then
-  echo "ERROR: Less than 5 GB free on root disk (${avail_kb} KB available). Aborting backup to protect host stability."
+  echo "ERROR: Less than 3 GB free on root disk (${avail_kb} KB available). Aborting."
   exit 1
 fi
 
-USERS=("rohan" "sadik" "admin" "soham")
+for vol_data in /var/lib/docker/volumes/ff-*-config/_data; do
+  [ -d "$vol_data" ] || continue
+  vol_name=$(basename "$(dirname "$vol_data")")
+  u="${vol_name#ff-}"
+  u="${u%-config}"
+  [ "$u" = "idletest" ] && continue
 
-for u in "${USERS[@]}"; do
-  vol_data="/var/lib/docker/volumes/ff-${u}-config/_data"
-  if [ -d "$vol_data" ]; then
-    echo "--- Backing up workspace for user: $u ---"
-    archive_file="${BACKUP_DIR}/${u}_${DATE}.tar.zst"
-    latest_link="${BACKUP_DIR}/${u}_latest.tar.zst"
-    
-    # Tar with zstd multithreaded, suppressing harmless file-changed warnings on active databases
-    tar -I "zstd -T0 -3" -cf "$archive_file"       -C "$vol_data"       --exclude="proot-apps"       --exclude=".cache"       --exclude="*.sock"       --exclude="tmp"       --warning=no-file-changed       . || true
+  echo "--- Backing up bare-minimum workspace for user: $u ---"
+  archive_file="${BACKUP_DIR}/${u}_${DATE}.tar.zst"
+  latest_link="${BACKUP_DIR}/${u}_latest.tar.zst"
 
-    if [ -f "$archive_file" ] && [ -s "$archive_file" ]; then
-      ln -sf "$archive_file" "$latest_link"
-      chown ubuntu:ubuntu "$archive_file" "$latest_link"
-      chmod 640 "$archive_file"
-      size=$(ls -lh "$archive_file" | awk '{print $5}')
-      echo "SUCCESS: $u backup created ($size) -> $archive_file"
-    else
-      echo "WARNING: $u backup archive empty or missing!"
-    fi
+  tar -I "zstd -T0 -9" -cf "$archive_file" \
+    -C "$vol_data" \
+    --exclude="proot-apps" \
+    --exclude=".cache" \
+    --exclude="*.sock" \
+    --exclude="tmp" \
+    --exclude=".XDG" \
+    --exclude=".dbus" \
+    --exclude="Cache" \
+    --exclude="CachedData" \
+    --exclude="Code Cache" \
+    --exclude="GPUCache" \
+    --exclude="DawnGraphiteCache" \
+    --exclude="DawnWebGPUCache" \
+    --exclude="ShaderCache" \
+    --exclude="GrShaderCache" \
+    --exclude="component_crx_cache" \
+    --exclude="WasmTtsEngine" \
+    --exclude="WidevineCdm" \
+    --exclude="OnDeviceHeadSuggestModel" \
+    --exclude="CertificateRevocation" \
+    --exclude="DeferredBrowserMetrics" \
+    --exclude="ActorSafetyLists" \
+    --exclude="hyphen-data" \
+    --exclude="ZxcvbnData" \
+    --exclude="Crash Reports" \
+    --exclude="datareporting" \
+    --exclude="startupCache" \
+    --exclude="shader-cache" \
+    --exclude="logs" \
+    --exclude="antigravity-browser-profile" \
+    --exclude="node_modules" \
+    --exclude=".venv" \
+    --exclude="storage/default" \
+    --warning=no-file-changed \
+    . || true
+
+  if [ -f "$archive_file" ] && [ -s "$archive_file" ]; then
+    ln -sf "$archive_file" "$latest_link"
+    chown ubuntu:ubuntu "$archive_file" "$latest_link"
+    chmod 640 "$archive_file"
+    size=$(ls -lh "$archive_file" | awk '{print $5}')
+    echo "SUCCESS: $u smart backup created ($size) -> $archive_file"
   else
-    echo "SKIP: Volume for $u not found at $vol_data"
+    echo "WARNING: $u backup archive empty or missing!"
   fi
+
+  # Keep only the latest KEEP_PER_USER archives for this user
+  ls -1t "${BACKUP_DIR}/${u}_"[0-9]*".tar.zst" 2>/dev/null | tail -n +$((KEEP_PER_USER + 1)) | xargs -r rm -f
 done
 
-# Prune old archives (> 7 days)
-echo "--- Pruning backups older than $RETENTION_DAYS days ---"
-find "$BACKUP_DIR" -type f -name "*_*.tar.zst" -mtime +"$RETENTION_DAYS" -exec rm -f {} +
-
 df -h / | tail -1
-echo "=== Workspace Backup Completed: $(date -Is) ==="
+echo "=== Smart Workspace Backup Completed: $(date -Is) ==="

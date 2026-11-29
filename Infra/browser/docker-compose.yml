@@ -81,6 +81,9 @@ services:
       - /home/ubuntu/Workspace/browser/data:/data
       - /home/ubuntu/Workspace/browser/gateway/app.py:/app/app.py
       - /home/ubuntu/Workspace/authelia/data/lldap:/lldap_data:rw
+      - /home/ubuntu/Memory:/docs:ro
+      - /home/ubuntu/Workspace/authelia/nginx/avatars:/avatars:ro
+      - /home/ubuntu/Workspace/run-ui:/run-ui:ro
     networks:
       control-net:
         ipv4_address: 172.33.0.3

@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""
+Dynamic RBAC & App-Group Sync for Authelia + LLDAP.
+
+1. Parses /home/ubuntu/Workspace/authelia/config/configuration.yml (access_control.rules).
+2. For every non-bypass app domain (<app>.rohan.run.place):
+   - Ensures LLDAP group `<app>` exists in /home/ubuntu/Workspace/authelia/data/lldap/users.db.
+   - Ensures `group:<app>` is in the Authelia rule's `subject` list.
+   - Ensures `group:apps-all` is in the Authelia rule's `subject` list (for all non-admin-only apps).
+3. Also syncs any `gotos` keywords from gateway.db into LLDAP groups.
+4. Validates YAML and restarts `authelia` only if configuration.yml changed.
+"""
+
+import datetime
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import uuid
+import yaml
+
+AUTHELIA_CFG = "/home/ubuntu/Workspace/authelia/config/configuration.yml"
+LLDAP_DB = "/home/ubuntu/Workspace/authelia/data/lldap/users.db"
+GATEWAY_DB = "/home/ubuntu/Workspace/browser/data/gateway.db"
+BASE_DOMAIN = "rohan.run.place"
+ADMIN_ONLY_APPS = {"firewall", "cockpit", "metrics", "portainer"}
+SKIP_GROUPS = {"auth", "status", "go"}
+
+
+def sync_lldap_groups(app_names: set[str]) -> list[str]:
+    if not os.path.exists(LLDAP_DB):
+        return []
+    created = []
+    conn = sqlite3.connect(LLDAP_DB, timeout=10.0)
+    try:
+        cur = conn.cursor()
+        existing = {
+            row[0].lower()
+            for row in cur.execute("SELECT lowercase_display_name FROM groups")
+        }
+        now_str = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+        targets = sorted(app_names | {"apps-all", "users"})
+        for name in targets:
+            lname = name.lower()
+            if lname in SKIP_GROUPS or lname in existing:
+                continue
+            cur.execute(
+                "INSERT INTO groups (display_name, creation_date, uuid, lowercase_display_name, modified_date) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (lname, now_str, str(uuid.uuid4()), lname, now_str),
+            )
+            existing.add(lname)
+            created.append(lname)
+        conn.commit()
+    finally:
+        conn.close()
+    return created
+
+
+def read_gateway_gotos() -> set[str]:
+    if not os.path.exists(GATEWAY_DB):
+        return set()
+    conn = sqlite3.connect(f"file:{GATEWAY_DB}?mode=ro", uri=True, timeout=5.0)
+    try:
+        return {
+            row[0].strip().lower()
+            for row in conn.execute("SELECT keyword FROM gotos")
+            if row[0] and re.fullmatch(r"[a-z0-9-]+", row[0].strip().lower())
+        }
+    finally:
+        conn.close()
+
+
+def extract_app_names_from_domains(domains) -> list[str]:
+    if isinstance(domains, str):
+        domains = [domains]
+    apps = []
+    suffix = "." + BASE_DOMAIN
+    for d in domains or []:
+        d = str(d).strip().lower()
+        if d.endswith(suffix):
+            sub = d[: -len(suffix)]
+            if sub and "." not in sub and re.fullmatch(r"[a-z0-9-]+", sub):
+                apps.append(sub)
+    return apps
+
+
+def sync_authelia_config() -> tuple[set[str], bool]:
+    raw = open(AUTHELIA_CFG, "r", encoding="utf-8").read()
+    data = yaml.safe_load(raw)
+    rules = (data.get("access_control") or {}).get("rules") or []
+
+    discovered_apps: set[str] = set()
+    needed_additions: list[tuple[list[str], list[str]]] = []
+
+    for rule in rules:
+        policy = str(rule.get("policy", "")).strip().lower()
+        if policy == "bypass":
+            continue
+        domains = rule.get("domain")
+        if isinstance(domains, str):
+            domain_list = [domains]
+        elif isinstance(domains, list):
+            domain_list = [str(x) for x in domains]
+        else:
+            continue
+
+        apps = extract_app_names_from_domains(domain_list)
+        if not apps:
+            continue
+        discovered_apps.update(apps)
+
+        subjects = rule.get("subject")
+        if isinstance(subjects, str):
+            subj_list = [subjects]
+        elif isinstance(subjects, list):
+            subj_list = [str(x) for x in subjects]
+        else:
+            subj_list = []
+
+        missing = []
+        for app in apps:
+            if app not in SKIP_GROUPS and f"group:{app}" not in subj_list:
+                missing.append(f"group:{app}")
+        if not any(app in ADMIN_ONLY_APPS for app in apps):
+            if "group:apps-all" not in subj_list:
+                missing.append("group:apps-all")
+
+        if missing:
+            needed_additions.append((domain_list, missing))
+
+    if not needed_additions:
+        return discovered_apps, False
+
+    lines = raw.splitlines(keepends=True)
+    for domain_list, missing in needed_additions:
+        first_domain = domain_list[0]
+        # Find the rule block containing first_domain
+        rule_idx = None
+        for i, line in enumerate(lines):
+            if first_domain in line and ("domain:" in line or line.strip().startswith("- " + first_domain)):
+                rule_idx = i
+                break
+        if rule_idx is None:
+            continue
+
+        # Scan forward within this rule until next rule ("    - domain:") or end of access_control
+        subj_idx = None
+        last_subj_item_idx = None
+        subj_indent = "        "
+        for j in range(rule_idx + 1, len(lines)):
+            stripped = lines[j].strip()
+            if re.match(r"^\s{4}-\s+domain:", lines[j]) or (lines[j] and not lines[j].startswith(" ")):
+                break
+            if re.match(r"^\s+subject:\s*$", lines[j]):
+                subj_idx = j
+                continue
+            if subj_idx is not None:
+                if re.match(r"^\s+-\s+", lines[j]):
+                    subj_indent = lines[j][: len(lines[j]) - len(lines[j].lstrip())]
+                    last_subj_item_idx = j
+                elif stripped and not stripped.startswith("#"):
+                    break
+
+        if last_subj_item_idx is not None:
+            insert_lines = [f'{subj_indent}- "{m}"\n' for m in missing]
+            lines[last_subj_item_idx + 1 : last_subj_item_idx + 1] = insert_lines
+
+    updated = "".join(lines)
+    # Validate YAML before writing
+    yaml.safe_load(updated)
+    if updated == raw:
+        return discovered_apps, False
+
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
+    shutil.copy2(AUTHELIA_CFG, f"{AUTHELIA_CFG}.bak.rbac_{ts}")
+    open(AUTHELIA_CFG, "w", encoding="utf-8").write(updated)
+    return discovered_apps, True
+
+
+def main():
+    apps, cfg_changed = sync_authelia_config()
+    gotos = read_gateway_gotos()
+    created = sync_lldap_groups(apps | gotos)
+
+    if created:
+        print(f"[homelab-rbac-sync] Created LLDAP groups: {created}")
+    if cfg_changed:
+        print("[homelab-rbac-sync] Updated Authelia configuration.yml; restarting authelia...")
+        subprocess.run(["docker", "restart", "authelia"], check=True)
+    if not created and not cfg_changed:
+        print("[homelab-rbac-sync] Everything already in sync.")
+
+
+if __name__ == "__main__":
+    main()

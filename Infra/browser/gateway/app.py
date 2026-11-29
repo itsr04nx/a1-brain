@@ -157,6 +157,7 @@ DEFAULT_GOTOS = [
     ("go", "https://goto.rohan.run.place/gotos", "In-House DNS", "Firm-wide short names & DNS gotos manager", "Network", "compass", 1),
     ("firewall", "https://firewall.rohan.run.place/", "Firewall & Traffic Limiter", "AdGuard Home DNS firewall, query inspector & Squid traffic control", "Infrastructure", "shield", 1),
     ("internal", "https://internal.rohan.run.place/", "Internal Homelab Hub", "Internal-only applications, developer portals and services", "Administration", "layers", 1),
+    ("whoami", "https://auth.rohan.run.place/whoami", "WhoAmI", "Read-only inspector of all stored identity, group & session data for your account", "Administration", "user", 1),
     ("status", "https://status.rohan.run.place/", "System Status", "Live lightweight status indicator and auto-registering health monitor for all homelab services", "Infrastructure", "activity", 1),
 ]
 
@@ -1037,21 +1038,23 @@ PORTAL_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Firm Portal & Cloud Browser</title>
+<link rel="stylesheet" href="https://ui.rohan.run.place/run-ui.css">
+<script src="https://ui.rohan.run.place/run-ui.js" defer></script>
 <style>
-  :root { color-scheme: dark; --bg:#0b0f17; --panel:#141b27; --panel-hover:#1c2637; --line:#22304a; --text:#e6edf7; --muted:#8b9bb4; --accent:#4f8cff; --green:#10b981; }
+  :root { color-scheme: light; --bg:var(--rui-bg,#f8fafc); --panel:var(--rui-surface,#ffffff); --panel-hover:var(--rui-surface-subtle,#f1f5f9); --line:var(--rui-border,#e2e8f0); --text:var(--rui-text,#0f172a); --muted:var(--rui-text-muted,#64748b); --accent:var(--rui-primary,#2563eb); --green:var(--rui-success,#16a34a); }
   * { box-sizing: border-box; }
   body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.2rem 1.6rem; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#101828,#0b0f17); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.2rem 1.6rem; border-bottom:1px solid var(--line); background:var(--rui-surface,#ffffff); }
   header h1 { margin:0; font-size:1.15rem; letter-spacing:.02em; display:flex; align-items:center; gap:.5rem; }
-  .badge-net { background:#162b46; color:#70a7ff; border:1px solid #234575; font-size:.72rem; padding:.15rem .5rem; border-radius:999px; font-weight:normal; }
+  .badge-net { background:#162b46; color:var(--rui-primary,#2563eb); border:1px solid #234575; font-size:.72rem; padding:.15rem .5rem; border-radius:999px; font-weight:normal; }
   .who { color:var(--muted); font-size:.85rem; }
   main { max-width:1100px; margin:0 auto; padding:1.6rem; }
   
-  .banner-goto { background:linear-gradient(135deg, rgba(79,140,255,0.1) 0%, rgba(16,185,129,0.08) 100%); border:1px solid #253e68; border-radius:14px; padding:1.2rem 1.4rem; margin-bottom:1.5rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
-  .banner-text h3 { margin:0 0 .3rem; font-size:.95rem; color:#fff; }
+  .banner-goto { background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 1px 3px rgba(15,23,42,0.05); border-radius:8px; padding:1.2rem 1.4rem; margin-bottom:1.5rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+  .banner-text h3 { margin:0 0 .3rem; font-size:.95rem; color:var(--rui-text,#0f172a); }
   .banner-text p { margin:0; font-size:.82rem; color:var(--muted); }
   .goto-input-group { display:flex; gap:.4rem; align-items:center; }
-  .goto-input-group input { background:#0e1624; border:1px solid var(--line); color:#fff; padding:.5rem .8rem; border-radius:8px; font-size:.85rem; width:220px; outline:none; }
+  .goto-input-group input { background:var(--rui-surface,#ffffff); border:1px solid var(--line); color:#fff; padding:.5rem .8rem; border-radius:8px; font-size:.85rem; width:220px; outline:none; }
   .goto-input-group input:focus { border-color:var(--accent); }
   .goto-btn { background:var(--accent); color:#fff; border:none; padding:.5rem 1rem; border-radius:8px; font-size:.85rem; cursor:pointer; font-weight:500; text-decoration:none; display:inline-flex; align-items:center; }
   .goto-btn:hover { opacity:.9; }
@@ -1059,26 +1062,26 @@ PORTAL_HTML = """<!doctype html>
   h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin:1.6rem 0 .8rem; display:flex; align-items:center; justify-content:space-between; }
   h2 a { color:var(--accent); text-transform:none; letter-spacing:normal; font-size:.8rem; text-decoration:none; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:.75rem; }
-  .tile { display:flex; flex-direction:column; padding:1rem; background:var(--panel); border:1px solid var(--line); border-radius:12px; color:var(--text); text-decoration:none; transition:all .15s ease; position:relative; }
+  .tile { display:flex; flex-direction:column; padding:1rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:var(--text); text-decoration:none; transition:all .15s ease; position:relative; }
   .tile:hover { border-color:var(--accent); background:var(--panel-hover); transform:translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,0.3); }
   .tile-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:.5rem; }
   .tile-name { font-weight:600; font-size:.92rem; }
-  .tile-goto { font-family:ui-monospace, monospace; font-size:.72rem; color:#70a7ff; background:#162438; padding:.15rem .45rem; border-radius:6px; }
+  .tile-goto { font-family:ui-monospace, monospace; font-size:.72rem; color:var(--rui-primary,#2563eb); background:var(--rui-primary-soft,#eff6ff); padding:.15rem .45rem; border-radius:6px; }
   .tile-desc { color:var(--muted); font-size:.76rem; line-height:1.3; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
 
-  .sandbox { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:.9rem; margin-bottom:.7rem; }
+  .sandbox { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:.9rem; margin-bottom:.7rem; }
   .sandbox-head { display:flex; align-items:center; gap:.5rem; font-size:.9rem; }
-  .badge { font-size:.7rem; padding:.1rem .45rem; border-radius:999px; background:#1d2a3f; color:var(--muted); }
+  .badge { font-size:.7rem; padding:.1rem .45rem; border-radius:999px; background:var(--rui-surface-subtle,#f1f5f9); color:var(--rui-text-secondary,#475569); }
   .ports { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
-  button { font:inherit; font-size:.8rem; padding:.4rem .6rem; border-radius:8px; border:1px solid var(--line); background:#1a2434; color:var(--text); cursor:pointer; }
+  button { font:inherit; font-size:.8rem; padding:.4rem .6rem; border-radius:8px; border:1px solid var(--line); background:var(--rui-surface-subtle,#f1f5f9); color:var(--text); cursor:pointer; }
   button:hover { border-color:var(--accent); }
   button small { color:var(--muted); margin-left:.25rem; }
   .custom { display:flex; gap:.4rem; margin-top:.6rem; }
-  .custom input { width:110px; padding:.4rem .5rem; border-radius:8px; border:1px solid var(--line); background:#0e1522; color:var(--text); }
+  .custom input { width:110px; padding:.4rem .5rem; border-radius:8px; border:1px solid var(--line); background:var(--rui-surface-subtle,#f1f5f9); color:var(--text); }
   .muted { color:var(--muted); font-size:.8rem; }
   .hint { color:var(--muted); font-size:.82rem; margin:-.2rem 0 .8rem; }
-  code { background:#0e1522; padding:.1rem .3rem; border-radius:4px; font-family:ui-monospace, monospace; }
+  code { background:var(--rui-surface-subtle,#f1f5f9); padding:.1rem .3rem; border-radius:4px; font-family:ui-monospace, monospace; }
 </style>
 </head>
 <body>
@@ -1095,7 +1098,7 @@ PORTAL_HTML = """<!doctype html>
     <div class="goto-input-group">
       <input type="text" id="quickGoto" placeholder="e.g. koel, cockpit, wiki" onkeydown="if(event.key==='Enter')launchGoto()">
       <button class="goto-btn" onclick="launchGoto()">Go /</button>
-      <a href="/gotos" class="goto-btn" style="background:#22304a;">Manage &raquo;</a>
+      <a href="/gotos" class="goto-btn" style="background:#475569;">Manage &raquo;</a>
     </div>
   </div>
 
@@ -1166,6 +1169,26 @@ PORTAL_HTML = """<!doctype html>
       <div class="tile-name">In-House DNS</div>
       <div class="tile-desc">Configure & define firm-wide gotos</div>
     </a>
+    <a class="tile" href="/docs">
+      <div class="tile-top"><span class="dot" style="background:#10b981;"></span><span class="tile-goto">/api/docs</span></div>
+      <div class="tile-name">Firm Documentation</div>
+      <div class="tile-desc">Browse & query Memory docs API</div>
+    </a>
+  </div>
+
+  <h2>OAuth Callback Forwarder</h2>
+  <p class="hint">Paste a <code>http://127.0.0.1:&lt;port&gt;/callback?...</code> or <code>localhost</code> redirect URL from CLI logins (OpenCode, Cloudflare, Codex, etc.) to complete authentication on the server.</p>
+  <div class="sandbox" style="margin-bottom:1.2rem;">
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+      <input id="oauthUrl" type="text" placeholder="http://127.0.0.1:39391/callback?code=...&amp;state=..." style="flex:1;min-width:260px;background:var(--rui-surface,#ffffff);border:1px solid var(--line);color:#fff;padding:.55rem .8rem;border-radius:8px;font-size:.85rem;outline:none;">
+      <select id="oauthTarget" style="background:var(--rui-surface,#ffffff);border:1px solid var(--line);color:#fff;padding:.55rem .7rem;border-radius:8px;font-size:.83rem;outline:none;">
+        <option value="auto">Auto-detect</option>
+        <option value="host">a1 host</option>
+        <option value="workspace">My workspace</option>
+      </select>
+      <button id="oauthBtn" class="goto-btn" onclick="forwardOauth()">Complete Auth</button>
+    </div>
+    <div id="oauthStatus" class="muted" style="margin-top:.55rem;display:none;"></div>
   </div>
 
   <h2>Sandbox ports</h2>
@@ -1228,6 +1251,46 @@ async function expose(sandbox, port) {
   const data = await response.json();
   window.open(data.url, '_blank', 'noopener');
 }
+async function forwardOauth() {
+  const input = document.getElementById('oauthUrl');
+  const target = document.getElementById('oauthTarget').value;
+  const status = document.getElementById('oauthStatus');
+  const btn = document.getElementById('oauthBtn');
+  const url = input.value.trim();
+  if (!url) {
+    status.style.display = 'block';
+    status.style.color = '#f87171';
+    status.textContent = 'Please paste the http://127.0.0.1:<port>/... callback URL.';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Forwarding...';
+  status.style.display = 'block';
+  status.style.color = 'var(--muted)';
+  status.textContent = 'Sending callback to ' + target + '...';
+  try {
+    const res = await fetch('/api/oauth-callback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url, target})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      status.style.color = '#34d399';
+      status.textContent = '✓ ' + (data.message || 'Authorization successful') + ' (via ' + data.target + ')';
+      input.value = '';
+    } else {
+      status.style.color = '#f87171';
+      status.textContent = '✗ ' + (data.detail || data.error || data.message || ('HTTP ' + res.status));
+    }
+  } catch (err) {
+    status.style.color = '#f87171';
+    status.textContent = '✗ Request failed: ' + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Complete Auth';
+  }
+}
 load();
 </script>
 </body>
@@ -1240,26 +1303,28 @@ STATUS_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>System Status | Rohan Run Place</title>
+<link rel="stylesheet" href="https://ui.rohan.run.place/run-ui.css">
+<script src="https://ui.rohan.run.place/run-ui.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #080c14;
-    --panel: #0f172a;
-    --panel-hover: #17233d;
-    --line: #1e293b;
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-glow: rgba(56, 189, 248, 0.2);
-    --green: #10b981;
-    --green-glow: rgba(16, 185, 129, 0.25);
-    --yellow: #f59e0b;
-    --yellow-glow: rgba(245, 158, 11, 0.25);
-    --red: #ef4444;
-    --red-glow: rgba(239, 68, 68, 0.25);
+    color-scheme: light;
+    --bg: var(--rui-bg, #f8fafc);
+    --panel: var(--rui-surface, #ffffff);
+    --panel-hover: var(--rui-surface-subtle, #f1f5f9);
+    --line: var(--rui-border, #e2e8f0);
+    --text: var(--rui-text, #0f172a);
+    --muted: var(--rui-text-muted, #64748b);
+    --accent: var(--rui-primary, #2563eb);
+    --accent-glow: rgba(37, 99, 235, 0.14);
+    --green: var(--rui-success, #16a34a);
+    --green-glow: rgba(22, 163, 74, 0.18);
+    --yellow: var(--rui-warning, #d97706);
+    --yellow-glow: rgba(217, 119, 6, 0.18);
+    --red: var(--rui-danger, #dc2626);
+    --red-glow: rgba(220, 38, 38, 0.18);
   }
   * { box-sizing: border-box; margin:0; padding:0; }
   body {
@@ -1273,7 +1338,7 @@ STATUS_HTML = """<!doctype html>
   }
   header {
     border-bottom: 1px solid var(--line);
-    background: rgba(15, 23, 42, 0.75);
+    background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(12px);
     position: sticky;
     top: 0;
@@ -1805,21 +1870,23 @@ GOTOS_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>In-House DNS & Gotos Management</title>
+<link rel="stylesheet" href="https://ui.rohan.run.place/run-ui.css">
+<script src="https://ui.rohan.run.place/run-ui.js" defer></script>
 <style>
-  :root { color-scheme: dark; --bg:#0b0f17; --panel:#141b27; --panel-alt:#182232; --line:#22304a; --text:#e6edf7; --muted:#8b9bb4; --accent:#4f8cff; --accent-hover:#3878f0; --green:#10b981; --red:#ef4444; }
+  :root { color-scheme: light; --bg:var(--rui-bg,#f8fafc); --panel:var(--rui-surface,#ffffff); --panel-alt:var(--rui-surface-subtle,#f1f5f9); --line:var(--rui-border,#e2e8f0); --text:var(--rui-text,#0f172a); --muted:var(--rui-text-muted,#64748b); --accent:var(--rui-primary,#2563eb); --accent-hover:var(--rui-primary-hover,#1d4ed8); --green:var(--rui-success,#16a34a); --red:var(--rui-danger,#dc2626); }
   * { box-sizing: border-box; }
   body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.2rem 1.8rem; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#101828,#0b0f17); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.2rem 1.8rem; border-bottom:1px solid var(--line); background:var(--rui-surface,#ffffff); }
   header h1 { margin:0; font-size:1.2rem; font-weight:700; display:flex; align-items:center; gap:.6rem; }
   .nav-links { display:flex; gap:1rem; align-items:center; font-size:.85rem; }
   .nav-links a { color:var(--muted); text-decoration:none; }
   .nav-links a:hover { color:#fff; }
-  .user-badge { background:#162438; border:1px solid var(--line); padding:.25rem .7rem; border-radius:999px; font-size:.8rem; color:#70a7ff; }
+  .user-badge { background:var(--rui-primary-soft,#eff6ff); border:1px solid var(--line); padding:.25rem .7rem; border-radius:999px; font-size:.8rem; color:var(--rui-primary,#2563eb); }
 
   main { max-width:1200px; margin:0 auto; padding:2rem 1.8rem; }
 
   .status-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem; margin-bottom:2rem; }
-  .status-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.2rem 1.4rem; }
+  .status-card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:1.2rem 1.4rem; }
   .status-label { font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:.3rem; }
   .status-val { font-size:1.15rem; font-weight:600; display:flex; align-items:center; gap:.5rem; }
   .status-pill { font-size:.72rem; padding:.15rem .5rem; border-radius:999px; font-weight:normal; }
@@ -1831,7 +1898,7 @@ GOTOS_HTML = """<!doctype html>
   .btn-primary { background:var(--accent); color:#fff; border:none; padding:.6rem 1.2rem; border-radius:10px; font-size:.88rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:.4rem; transition:background .15s; }
   .btn-primary:hover { background:var(--accent-hover); }
 
-  .table-container { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .table-container { background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   table { width:100%; border-collapse:collapse; text-align:left; font-size:.88rem; }
   th { background:#0f1522; padding:1rem 1.2rem; font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); border-bottom:1px solid var(--line); }
   td { padding:1rem 1.2rem; border-bottom:1px solid var(--line); vertical-align:middle; }
@@ -1841,7 +1908,7 @@ GOTOS_HTML = """<!doctype html>
   .goto-chip:hover { background:#1e355b; }
   .target-link { color:var(--text); text-decoration:none; word-break:break-all; max-width:350px; display:inline-block; }
   .target-link:hover { color:var(--accent); text-decoration:underline; }
-  .cat-badge { font-size:.72rem; padding:.15rem .5rem; border-radius:999px; background:#1d2a3f; color:var(--muted); }
+  .cat-badge { font-size:.72rem; padding:.15rem .5rem; border-radius:999px; background:var(--rui-surface-subtle,#f1f5f9); color:var(--rui-text-secondary,#475569); }
   .btn-icon { background:transparent; border:1px solid var(--line); color:var(--muted); padding:.35rem .6rem; border-radius:8px; cursor:pointer; font-size:.8rem; }
   .btn-icon:hover { color:#fff; border-color:var(--accent); }
   .btn-del:hover { color:var(--red); border-color:var(--red); }
@@ -1853,15 +1920,15 @@ GOTOS_HTML = """<!doctype html>
   .modal h3 { margin:0 0 1.2rem; font-size:1.15rem; }
   .form-group { margin-bottom:1.1rem; }
   .form-group label { display:block; font-size:.8rem; color:var(--muted); margin-bottom:.4rem; font-weight:500; }
-  .form-group input, .form-group select { width:100%; background:#0e1522; border:1px solid var(--line); border-radius:8px; padding:.6rem .8rem; color:#fff; font-size:.88rem; outline:none; }
+  .form-group input, .form-group select { width:100%; background:var(--rui-surface-subtle,#f1f5f9); border:1px solid var(--line); border-radius:8px; padding:.6rem .8rem; color:#fff; font-size:.88rem; outline:none; }
   .form-group input:focus, .form-group select:focus { border-color:var(--accent); }
   .modal-actions { display:flex; justify-content:flex-end; gap:.8rem; margin-top:1.5rem; }
   .btn-cancel { background:transparent; border:1px solid var(--line); color:var(--text); padding:.6rem 1.2rem; border-radius:8px; cursor:pointer; }
 
-  .tester-box { margin-top:2rem; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.4rem; }
+  .tester-box { margin-top:2rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:1.4rem; }
   .tester-box h4 { margin:0 0 .8rem; font-size:.95rem; }
   .tester-form { display:flex; gap:.6rem; }
-  .tester-form input { background:#0e1522; border:1px solid var(--line); border-radius:8px; padding:.5rem .8rem; color:#fff; font-size:.85rem; width:280px; }
+  .tester-form input { background:var(--rui-surface-subtle,#f1f5f9); border:1px solid var(--line); border-radius:8px; padding:.5rem .8rem; color:#fff; font-size:.85rem; width:280px; }
   #testResult { margin-top:.8rem; font-family:ui-monospace, monospace; font-size:.8rem; padding:.6rem .8rem; background:#0c111a; border-radius:8px; display:none; }
 </style>
 </head>
@@ -3209,34 +3276,36 @@ OFFBOARDING_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>User Administration · Rohan Run Place</title>
+<link rel="stylesheet" href="https://ui.rohan.run.place/run-ui.css">
+<script src="https://ui.rohan.run.place/run-ui.js" defer></script>
 <style>
-  :root { --bg:#0b1220; --panel:#121b2b; --line:#22304a; --text:#e6edf7; --muted:#8ba0bd; --accent:#4f8cff; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  :root { color-scheme:light; --bg:var(--rui-bg,#f8fafc); --panel:var(--rui-surface,#ffffff); --line:var(--rui-border,#e2e8f0); --text:var(--rui-text,#0f172a); --muted:var(--rui-text-muted,#64748b); --accent:var(--rui-primary,#2563eb); --ok:var(--rui-success,#16a34a); --warn:var(--rui-warning,#d97706); --bad:var(--rui-danger,#dc2626); }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.4rem; border-bottom:1px solid var(--line); background:#0e1624; position:sticky; top:0; z-index:2; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.4rem; border-bottom:1px solid var(--line); background:var(--rui-surface,#ffffff); position:sticky; top:0; z-index:2; }
   header h1 { margin:0; font-size:1.05rem; letter-spacing:.02em; }
   header a { color:var(--accent); text-decoration:none; font-size:.85rem; }
   main { max-width:1280px; margin:0 auto; padding:1.4rem; }
   h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin:1.8rem 0 .7rem; }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:.7rem; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:.9rem 1rem; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:.9rem 1rem; }
   .card b { display:block; font-size:1.4rem; margin-top:.2rem; }
   .card span { color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; }
-  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   th, td { padding:.6rem .7rem; text-align:left; border-bottom:1px solid var(--line); vertical-align:middle; }
-  th { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); background:#0f1827; }
+  th { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); background:var(--rui-bg,#f8fafc); }
   tr:last-child td { border-bottom:0; }
-  code { background:#0e1522; padding:.1rem .3rem; border-radius:4px; font-family:ui-monospace,monospace; font-size:.8rem; }
+  code { background:var(--rui-surface-subtle,#f1f5f9); padding:.1rem .3rem; border-radius:4px; font-family:ui-monospace,monospace; font-size:.8rem; }
   .badge { display:inline-block; padding:.12rem .5rem; border-radius:999px; font-size:.72rem; border:1px solid var(--line); }
-  .active { color:var(--ok); border-color:#1d4d3d; background:#0d2a22; }
-  .disabled { color:var(--bad); border-color:#5a2630; background:#2a1116; }
+  .active { color:var(--ok); border-color:#bbf7d0; background:#dcfce7; }
+  .disabled { color:var(--bad); border-color:#fecaca; background:#fee2e2; }
   .absent { color:var(--muted); }
   .running { color:var(--ok); }
-  button { font:inherit; font-size:.78rem; padding:.35rem .6rem; border-radius:8px; border:1px solid var(--line); background:#1a2434; color:var(--text); cursor:pointer; }
+  button { font:inherit; font-size:.78rem; padding:.35rem .6rem; border-radius:8px; border:1px solid var(--line); background:var(--rui-surface-subtle,#f1f5f9); color:var(--text); cursor:pointer; }
   button:hover { border-color:var(--accent); }
   button.danger { border-color:#5a2630; color:#ffb4bd; }
   button.ghost { background:transparent; }
-  input[type=number] { width:64px; padding:.3rem .4rem; border-radius:6px; border:1px solid var(--line); background:#0e1522; color:var(--text); }
+  input[type=number] { width:64px; padding:.3rem .4rem; border-radius:6px; border:1px solid var(--line); background:var(--rui-surface-subtle,#f1f5f9); color:var(--text); }
   input[type=checkbox] { accent-color:var(--accent); }
   .muted { color:var(--muted); }
   .hint { color:var(--muted); font-size:.8rem; margin:.2rem 0 .8rem; }
@@ -3244,7 +3313,7 @@ OFFBOARDING_HTML = r"""<!doctype html>
   .list { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.7rem .8rem; }
   .list b { font-size:.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
   .list div { font-family:ui-monospace,monospace; font-size:.8rem; margin-top:.25rem; }
-  .filterbar { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:.85rem 1rem; }
+  .filterbar { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:.85rem 1rem; }
   #err { color:var(--bad); margin-top:.8rem; }
 </style>
 </head>
@@ -3712,6 +3781,278 @@ async def sandboxes(request: Request):
     return {"sandboxes": result}
 
 
+DOCS_ROOT = os.path.realpath(os.getenv("DOCS_ROOT", "/docs"))
+
+
+def _safe_doc_path(rel_path: str) -> str:
+    rel = (rel_path or "").strip().lstrip("/")
+    target = os.path.realpath(os.path.join(DOCS_ROOT, rel))
+    if target != DOCS_ROOT and not target.startswith(DOCS_ROOT + os.sep):
+        raise HTTPException(status_code=400, detail="Invalid documentation path")
+    if "/.git" in target or os.path.basename(target) == ".git":
+        raise HTTPException(status_code=403, detail="Access denied")
+    return target
+
+
+@app.get("/api/docs")
+async def list_docs(path: str = ""):
+    target = _safe_doc_path(path)
+    if not os.path.exists(target):
+        raise HTTPException(status_code=404, detail="Path not found")
+    if os.path.isfile(target):
+        rel = os.path.relpath(target, DOCS_ROOT)
+        return {
+            "type": "file",
+            "path": rel,
+            "size": os.path.getsize(target),
+            "read_url": f"/api/docs/read?path={urllib.parse.quote(rel)}",
+        }
+    entries = []
+    for name in sorted(os.listdir(target)):
+        if name.startswith("."):
+            continue
+        full = os.path.join(target, name)
+        rel = os.path.relpath(full, DOCS_ROOT)
+        if os.path.isdir(full):
+            entries.append({
+                "name": name,
+                "type": "dir",
+                "path": rel,
+                "list_url": f"/api/docs?path={urllib.parse.quote(rel)}",
+            })
+        elif os.path.isfile(full):
+            entries.append({
+                "name": name,
+                "type": "file",
+                "path": rel,
+                "size": os.path.getsize(full),
+                "read_url": f"/api/docs/read?path={urllib.parse.quote(rel)}",
+            })
+    rel_cur = "" if target == DOCS_ROOT else os.path.relpath(target, DOCS_ROOT)
+    return {"type": "dir", "path": rel_cur, "entries": entries}
+
+
+@app.get("/api/docs/tree")
+async def docs_tree():
+    if not os.path.isdir(DOCS_ROOT):
+        raise HTTPException(status_code=404, detail="Docs root not mounted")
+    files = []
+    for root, dirs, names in os.walk(DOCS_ROOT):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(names):
+            if name.startswith("."):
+                continue
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, DOCS_ROOT)
+            files.append({
+                "path": rel,
+                "size": os.path.getsize(full),
+                "read_url": f"/api/docs/read?path={urllib.parse.quote(rel)}",
+            })
+    return {"root": "/", "count": len(files), "files": files}
+
+
+@app.get("/api/docs/read")
+async def read_doc(path: str, format: str = "raw"):
+    target = _safe_doc_path(path)
+    if not os.path.isfile(target):
+        raise HTTPException(status_code=404, detail="File not found")
+    size = os.path.getsize(target)
+    if size > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File too large (>2 MiB)")
+    content = open(target, "r", encoding="utf-8", errors="replace").read()
+    rel = os.path.relpath(target, DOCS_ROOT)
+    if format == "json":
+        return {"path": rel, "size": size, "content": content}
+    return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
+
+
+@app.get("/api/docs/search")
+async def search_docs(q: str):
+    term = (q or "").strip().lower()
+    if len(term) < 2:
+        raise HTTPException(status_code=400, detail="Query must be at least 2 characters")
+    matches = []
+    for root, dirs, names in os.walk(DOCS_ROOT):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(names):
+            if name.startswith(".") or not name.endswith((".md", ".txt", ".yml", ".yaml", ".json", ".sh", ".py")):
+                continue
+            full = os.path.join(root, name)
+            if os.path.getsize(full) > 512 * 1024:
+                continue
+            try:
+                lines = open(full, "r", encoding="utf-8", errors="replace").read().splitlines()
+            except Exception:
+                continue
+            hits = []
+            for idx, line in enumerate(lines, 1):
+                if term in line.lower():
+                    hits.append({"line": idx, "text": line.strip()[:180]})
+                    if len(hits) >= 5:
+                        break
+            if hits or term in name.lower():
+                rel = os.path.relpath(full, DOCS_ROOT)
+                matches.append({
+                    "path": rel,
+                    "read_url": f"/api/docs/read?path={urllib.parse.quote(rel)}",
+                    "matches": hits,
+                })
+                if len(matches) >= 30:
+                    return {"query": q, "count": len(matches), "results": matches}
+    return {"query": q, "count": len(matches), "results": matches}
+
+
+@app.get("/docs", response_class=HTMLResponse)
+async def docs_browser(path: str = ""):
+    target = _safe_doc_path(path)
+    if not os.path.exists(target):
+        raise HTTPException(status_code=404, detail="Not found")
+    if os.path.isfile(target):
+        rel = os.path.relpath(target, DOCS_ROOT)
+        content = open(target, "r", encoding="utf-8", errors="replace").read()
+        parent = os.path.dirname(rel)
+        body = f'<p><a href="/docs?path={urllib.parse.quote(parent)}">&larr; Back</a> · <a href="/api/docs/read?path={urllib.parse.quote(rel)}">Raw API</a></p><h2>{html.escape(rel)}</h2><pre style="white-space:pre-wrap;background:#141b27;border:1px solid #22304a;padding:1rem;border-radius:10px;line-height:1.5;">{html.escape(content)}</pre>'
+    else:
+        rel_cur = "" if target == DOCS_ROOT else os.path.relpath(target, DOCS_ROOT)
+        parent = os.path.dirname(rel_cur) if rel_cur else ""
+        items = []
+        if rel_cur:
+            items.append(f'<li>📁 <a href="/docs?path={urllib.parse.quote(parent)}">..</a></li>')
+        for name in sorted(os.listdir(target)):
+            if name.startswith("."):
+                continue
+            full = os.path.join(target, name)
+            rel = os.path.relpath(full, DOCS_ROOT)
+            icon = "📁" if os.path.isdir(full) else "📄"
+            items.append(f'<li>{icon} <a href="/docs?path={urllib.parse.quote(rel)}">{html.escape(name)}</a></li>')
+        body = f'<p><a href="/">&larr; Portal</a> · <code>/api/docs</code> · <code>/api/docs/tree</code> · <code>/api/docs/search?q=...</code></p><h2>/{html.escape(rel_cur)}</h2><ul style="list-style:none;padding:0;line-height:1.9;">' + "".join(items) + "</ul>"
+    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Firm Docs</title><style>body{{margin:0;padding:2rem;background:#0b0f17;color:#e6edf7;font-family:ui-sans-serif,system-ui,sans-serif;max-width:960px;margin:0 auto;}}a{{color:#4f8cff;text-decoration:none;}}a:hover{{text-decoration:underline;}}code{{background:#141b27;padding:.15rem .4rem;border-radius:5px;}}</style></head><body>{body}</body></html>'
+    return HTMLResponse(page)
+
+
+OAUTH_RELAY_URL = os.getenv("OAUTH_RELAY_URL", "http://172.30.0.1:8787/forward")
+
+
+def _extract_oauth_summary(body: str) -> str:
+    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.I | re.S)
+    msg = re.search(r"id=.oc-message.[^>]*>(.*?)</p>", body, re.I | re.S)
+    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.I | re.S)
+    parts = []
+    for m in (h1, msg):
+        if m:
+            txt = re.sub(r"<[^>]+>", "", m.group(1)).strip()
+            if txt:
+                parts.append(txt)
+    if parts:
+        return " — ".join(parts)[:300]
+    if title:
+        return re.sub(r"<[^>]+>", "", title.group(1)).strip()[:200]
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()[:200]
+
+
+def _exec_loopback_in_container(container_name: str, target_url: str) -> dict:
+    script = (
+        "import json, urllib.request, urllib.error\n"
+        "url = " + json.dumps(target_url) + "\n"
+        "try:\n"
+        "    with urllib.request.urlopen(url, timeout=10) as r:\n"
+        "        print(json.dumps({'ok': True, 'status': r.status, 'body': r.read(65536).decode('utf-8', 'replace')}))\n"
+        "except urllib.error.HTTPError as e:\n"
+        "    print(json.dumps({'ok': 200 <= e.code < 400, 'status': e.code, 'body': e.read(65536).decode('utf-8', 'replace')}))\n"
+        "except Exception as e:\n"
+        "    print(json.dumps({'ok': False, 'error': str(e)}))\n"
+    )
+    container = dc().containers.get(container_name)
+    if container.status != "running":
+        return {"ok": False, "error": f"{container_name} not running"}
+    res = container.exec_run(["python3", "-c", script])
+    out = (res.output or b"").decode("utf-8", errors="replace").strip().splitlines()
+    if not out:
+        return {"ok": False, "error": f"empty response from {container_name}"}
+    data = json.loads(out[-1])
+    if data.get("ok"):
+        return {
+            "ok": True,
+            "status_code": data.get("status", 200),
+            "message": _extract_oauth_summary(data.get("body", "")) or f"HTTP {data.get('status', 200)}",
+        }
+    return {"ok": False, "error": data.get("error", "request_failed")}
+
+
+@app.post("/api/oauth-callback")
+async def forward_oauth_callback(request: Request):
+    check_origin(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+    raw_url = str(payload.get("url", "")).strip()
+    target = str(payload.get("target", "auto")).strip().lower()
+    if target not in ("auto", "host", "workspace"):
+        raise HTTPException(status_code=400, detail="Invalid target")
+
+    parsed = urllib.parse.urlparse(raw_url)
+    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
+        raise HTTPException(status_code=400, detail="URL must start with http://127.0.0.1:<port>/ or http://localhost:<port>/")
+    if not parsed.port or parsed.port < 1024 or parsed.port > 65535 or parsed.port in BLOCKED_PORTS:
+        raise HTTPException(status_code=400, detail="Port must be between 1024 and 65535")
+
+    normalized_url = urllib.parse.urlunparse(("http", f"127.0.0.1:{parsed.port}", parsed.path or "/", "", parsed.query, ""))
+
+    async def try_host():
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            r = await client.post(OAUTH_RELAY_URL, json={"url": normalized_url})
+            data = r.json()
+            if data.get("ok"):
+                return {"ok": True, "target": "a1 host", "status_code": data.get("status_code", 200), "message": data.get("message", "OK")}
+            return {"ok": False, "error": data.get("error", f"HTTP {r.status_code}")}
+
+    def list_workspace_candidates():
+        source = request.client.host if request.client else ""
+        row = query("SELECT container FROM sessions WHERE ip = ?", (source,))
+        names = [row[0]["container"]] if row and row[0]["container"] else []
+        for c in dc().containers.list(filters={"status": "running"}):
+            if c.name.startswith("ff-") and c.name not in names:
+                names.append(c.name)
+        return names
+
+    errors = []
+    if target in ("auto", "host"):
+        try:
+            res = await try_host()
+            if res["ok"]:
+                return res
+            errors.append(f"a1 host: {res.get('error')}")
+        except Exception as exc:
+            errors.append(f"a1 host: {exc}")
+        if target == "host":
+            raise HTTPException(status_code=502, detail="; ".join(errors))
+
+    if target in ("auto", "workspace"):
+        candidates = await asyncio.to_thread(list_workspace_candidates)
+        for cname in candidates:
+            try:
+                res = await asyncio.to_thread(_exec_loopback_in_container, cname, normalized_url)
+                if res.get("ok"):
+                    return {"ok": True, "target": cname, "status_code": res.get("status_code", 200), "message": res.get("message", "OK")}
+                errors.append(f"{cname}: {res.get('error')}")
+            except Exception as exc:
+                errors.append(f"{cname}: {exc}")
+
+    if target == "auto":
+        for c in await asyncio.to_thread(lambda: [x.name for x in dc().containers.list(filters={"status": "running"}) if x.name.startswith("oh-agent-server-")]):
+            try:
+                res = await asyncio.to_thread(_exec_loopback_in_container, c, normalized_url)
+                if res.get("ok"):
+                    return {"ok": True, "target": c, "status_code": res.get("status_code", 200), "message": res.get("message", "OK")}
+                errors.append(f"{c}: {res.get('error')}")
+            except Exception as exc:
+                errors.append(f"{c}: {exc}")
+
+    raise HTTPException(status_code=502, detail="No listener responded on port " + str(parsed.port) + (" (" + "; ".join(errors) + ")" if errors else ""))
+
+
 @app.post("/api/sandboxes/{sandbox}/expose/{port}")
 async def expose(sandbox: str, port: int, request: Request):
     check_origin(request)
@@ -3759,3 +4100,490 @@ async def expose(sandbox: str, port: int, request: Request):
         (name, sandbox, port, ip, int(time.time())),
     )
     return {"url": f"http://{ip}:{port}/", "mode": "bridge"}
+
+
+
+def _find_avatar_file(user: str) -> Optional[str]:
+    if not user:
+        return None
+    san = sanitize(user)
+    for base in (user, san, f"{user}@rohan.run.place"):
+        for ext in (".jpg", ".jpeg", ".png", ".webp", ""):
+            p = os.path.join("/avatars", f"{base}{ext}")
+            if os.path.isfile(p):
+                return p
+    return None
+
+
+def _default_avatar_svg(user: str) -> str:
+    initials = html.escape((user or "?").strip()[:2].upper() or "?")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">'
+        '<rect width="128" height="128" rx="16" fill="#2563eb"/>'
+        f'<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" '
+        'font-family="Plus Jakarta Sans,Inter,sans-serif" font-size="48" font-weight="700" fill="#ffffff">'
+        f'{initials}</text></svg>'
+    )
+
+
+def _load_runui_css() -> str:
+    try:
+        with open("/run-ui/run-ui.css") as f:
+            return f.read()
+    except Exception:
+        return ""
+
+
+def _render_kv_table(obj: dict) -> str:
+    if not obj:
+        return '<tr><td class="rui-text-muted">No records stored</td></tr>'
+    rows = []
+    for k, v in obj.items():
+        val = json.dumps(v) if isinstance(v, (dict, list)) else ("—" if v is None or v == "" else str(v))
+        rows.append(
+            f'<tr><th style="width:38%">{html.escape(str(k))}</th>'
+            f'<td class="rui-mono" style="word-break:break-all">{html.escape(val)}</td></tr>'
+        )
+    return "".join(rows)
+
+
+def _fmt_human_ts(val) -> str:
+    if val is None or val == "":
+        return "—"
+    try:
+        if isinstance(val, (int, float)) or (isinstance(val, str) and val.replace(".", "", 1).isdigit()):
+            n = float(val)
+            if n > 1e12:
+                n /= 1000.0
+            return datetime.datetime.fromtimestamp(n, tz=datetime.timezone.utc).strftime("%b %d, %Y · %H:%M UTC")
+        s = str(val).replace("Z", "+00:00")
+        return datetime.datetime.fromisoformat(s).strftime("%b %d, %Y · %H:%M UTC")
+    except Exception:
+        return str(val)
+
+
+def _render_whoami_html(data: dict) -> str:
+    css = _load_runui_css()
+    sso = data.get("sso") or {}
+    lldap = data.get("lldap") or {}
+    profile = lldap.get("profile") or {}
+    groups = lldap.get("groups") or sso.get("remote_groups") or []
+    gw = data.get("gateway") or {}
+    fs_info = data.get("filesystem") or {}
+    session = gw.get("session") or {}
+    offb = gw.get("offboarding") or {}
+
+    user = sso.get("remote_user") or "guest"
+    display_name = profile.get("display_name") or sso.get("remote_name") or user
+    email = profile.get("email") or sso.get("remote_email") or "—"
+    avatar_stored = _find_avatar_file(user) is not None
+    auth_mode = "Client Certificate (mTLS)" if sso.get("ssl_client_verify") == "SUCCESS" else "Authelia SSO + 2FA"
+    is_admin = "admins" in [g.lower() for g in groups]
+    role_title = "Administrator" if is_admin else "Team Member"
+
+    ws_ip = session.get("ip") or "Standby"
+    ws_state = "Active Session" if session.get("ip") else "No Active Browser"
+    last_active_human = _fmt_human_ts(session.get("last_active"))
+    created_human = _fmt_human_ts(profile.get("creation_date"))
+    account_state = (offb.get("state") or "active").title()
+
+    shown_groups = groups[:5]
+    extra_groups = len(groups) - len(shown_groups)
+    group_badges = "".join(
+        f'<span class="rui-badge rui-badge-primary">{html.escape(g)}</span>' for g in shown_groups
+    )
+    if extra_groups > 0:
+        group_badges += f'<span class="rui-badge rui-badge-neutral">+{extra_groups} more</span>'
+    if not group_badges:
+        group_badges = '<span class="rui-badge rui-badge-neutral">Standard User</span>'
+
+    audits = gw.get("audit_log") or []
+    if audits:
+        audit_rows = "".join(
+            f'<tr><td class="rui-mono">{html.escape(str(a.get("ts") or a.get("created_at") or "—"))}</td>'
+            f'<td>{html.escape(str(a.get("action") or "—"))}</td>'
+            f'<td>{html.escape(str(a.get("actor") or "—"))}</td>'
+            f'<td>{html.escape(str(a.get("target") or "—"))}</td>'
+            f'<td><span class="rui-badge rui-badge-neutral">{html.escape(str(a.get("result") or "—"))}</span></td>'
+            f'<td class="rui-text-muted">{html.escape(str(a.get("detail") or ""))}</td></tr>'
+            for a in audits
+        )
+        exec_audit_rows = "".join(
+            f'<tr><td><strong>{html.escape(str(a.get("action") or "Activity").replace("_", " ").title())}</strong></td>'
+            f'<td class="rui-text-muted">{html.escape(str(a.get("detail") or "Completed"))}</td>'
+            f'<td><span class="rui-badge rui-badge-success">{html.escape(str(a.get("result") or "ok").title())}</span></td>'
+            f'<td class="rui-text-muted">{html.escape(_fmt_human_ts(a.get("ts") or a.get("created_at")))}</td></tr>'
+            for a in audits[:6]
+        )
+    else:
+        audit_rows = '<tr><td colspan="6" class="rui-text-muted">No audit events found for this user</td></tr>'
+        exec_audit_rows = '<tr><td colspan="4" class="rui-text-muted">No recent account activity recorded.</td></tr>'
+
+    lldap_merged = dict(profile)
+    lldap_merged["groups"] = groups
+    lldap_merged["attributes"] = lldap.get("attributes") or {}
+    lldap_merged["avatar_source"] = "stored (/avatars)" if avatar_stored else "default (initials SVG)"
+
+    session_merged = dict(session or {"status": "no active browser session"})
+    session_merged.update(fs_info)
+
+    lifecycle_merged = dict(offb or {"state": "active"})
+    lifecycle_merged["network_policy"] = gw.get("network_policy") or []
+
+    raw_json = html.escape(json.dumps(data, indent=2, default=str))
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhoAmI · {html.escape(display_name)}</title>
+  <style>{css}</style>
+  <style>
+    .mode-switch {{
+      display: inline-flex;
+      background: var(--rui-surface-subtle, #f1f5f9);
+      border: 1px solid var(--rui-border, #e2e8f0);
+      border-radius: var(--rui-radius, 6px);
+      padding: 2px;
+      gap: 2px;
+    }}
+    .mode-btn {{
+      border: none;
+      background: transparent;
+      color: var(--rui-text-muted, #64748b);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }}
+    .mode-btn.active {{
+      background: var(--rui-surface, #ffffff);
+      color: var(--rui-primary, #2563eb);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }}
+    .exec-hero {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }}
+    .exec-profile {{ display: flex; align-items: center; gap: 20px; }}
+    .exec-avatar {{
+      width: 78px; height: 78px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid var(--rui-border, #e2e8f0);
+      background: #eff6ff;
+      flex-shrink: 0;
+    }}
+    .exec-name {{ margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--rui-text, #0f172a); letter-spacing: -0.02em; }}
+    .exec-meta {{ margin: 4px 0 10px; font-size: 0.875rem; color: var(--rui-text-muted, #64748b); }}
+    .view-hidden {{ display: none !important; }}
+  </style>
+</head>
+<body>
+  <header class="rui-navbar">
+    <a class="rui-brand" href="/whoami">
+      <div class="rui-brand-logo">ID</div>
+      <div>
+        <h1 class="rui-brand-title">My Identity</h1>
+        <p class="rui-brand-sub"><span class="rui-dot rui-dot-success"></span> Read-Only · rohan.run.place</p>
+      </div>
+    </a>
+    <div class="rui-nav-actions">
+      <div class="mode-switch" role="group" aria-label="View Mode">
+        <button type="button" class="mode-btn active" id="btnExec" onclick="setMode('exec')">Executive</button>
+        <button type="button" class="mode-btn" id="btnDev" onclick="setMode('dev')">Developer</button>
+      </div>
+      <div class="rui-user-badge">
+        <img src="/whoami/avatar" alt="{html.escape(user)}" style="width:26px;height:26px;border-radius:4px;object-fit:cover;">
+        <div>
+          <div class="rui-user-name">{html.escape(user)}</div>
+          <div class="rui-user-role">{html.escape(role_title)}</div>
+        </div>
+      </div>
+      <a class="rui-btn rui-btn-secondary rui-btn-sm" href="https://auth.rohan.run.place/">Portal</a>
+      <a class="rui-btn rui-btn-primary rui-btn-sm" href="https://auth.rohan.run.place/settings">2FA Settings</a>
+    </div>
+  </header>
+
+  <main class="rui-container">
+    <!-- Profile Hero (Shared) -->
+    <section class="rui-card rui-mb-4">
+      <div class="exec-hero">
+        <div class="exec-profile">
+          <img class="exec-avatar" src="/whoami/avatar" alt="{html.escape(display_name)}">
+          <div>
+            <h2 class="exec-name">{html.escape(display_name)}</h2>
+            <div class="exec-meta">{html.escape(role_title)} · <span class="rui-mono">@{html.escape(user)}</span> · {html.escape(email)}</div>
+            <div class="rui-flex rui-gap-2" style="flex-wrap:wrap;">{group_badges}</div>
+          </div>
+        </div>
+        <div class="rui-flex rui-gap-2" style="flex-wrap:wrap;">
+          <span class="rui-badge rui-badge-success"><span class="rui-dot rui-dot-success"></span> {html.escape(account_state)}</span>
+          <span class="rui-badge rui-badge-primary">{html.escape(auth_mode)}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== EXECUTIVE MODE ==================== -->
+    <div id="viewExec">
+      <div class="rui-kpi-grid rui-mb-4">
+        <div class="rui-kpi-card">
+          <div class="rui-kpi-label">Access Role</div>
+          <div class="rui-kpi-value" style="font-size:1.15rem;">{html.escape(role_title)}</div>
+          <div class="rui-kpi-meta">{len(groups)} assigned group{"s" if len(groups) != 1 else ""}</div>
+        </div>
+        <div class="rui-kpi-card">
+          <div class="rui-kpi-label">Authentication</div>
+          <div class="rui-kpi-value" style="font-size:1.1rem;">Verified</div>
+          <div class="rui-kpi-meta">{html.escape(auth_mode)}</div>
+        </div>
+        <div class="rui-kpi-card">
+          <div class="rui-kpi-label">Cloud Workspace</div>
+          <div class="rui-kpi-value" style="font-size:1.15rem;">{html.escape(ws_state)}</div>
+          <div class="rui-kpi-meta">{html.escape(ws_ip if session.get("ip") else "Ready on demand")}</div>
+        </div>
+        <div class="rui-kpi-card">
+          <div class="rui-kpi-label">Member Since</div>
+          <div class="rui-kpi-value" style="font-size:1.05rem;">{html.escape(created_human.split(" · ")[0])}</div>
+          <div class="rui-kpi-meta">Directory Account</div>
+        </div>
+      </div>
+
+      <div class="rui-grid-2 rui-mb-4">
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <div>
+              <h2 class="rui-card-title">Personal Details</h2>
+              <p class="rui-card-subtitle">Information stored in the firm directory</p>
+            </div>
+          </div>
+          <div class="rui-table-wrap">
+            <table class="rui-table">
+              <tbody>
+                <tr><th style="width:40%">Full Name</th><td>{html.escape(display_name)}</td></tr>
+                <tr><th>Username</th><td class="rui-mono">@{html.escape(user)}</td></tr>
+                <tr><th>Email Address</th><td>{html.escape(email)}</td></tr>
+                <tr><th>Account Created</th><td>{html.escape(created_human)}</td></tr>
+                <tr><th>Profile Photo</th><td>{html.escape("Custom photo on file" if avatar_stored else "Default initials badge")}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <div>
+              <h2 class="rui-card-title">Workspace &amp; Security</h2>
+              <p class="rui-card-subtitle">Your provisioned environment &amp; standing</p>
+            </div>
+          </div>
+          <div class="rui-table-wrap">
+            <table class="rui-table">
+              <tbody>
+                <tr><th style="width:40%">Account Standing</th><td><span class="rui-badge rui-badge-success">{html.escape(account_state)}</span></td></tr>
+                <tr><th>Cloud Browser</th><td>{html.escape(ws_state)} ({html.escape(ws_ip)})</td></tr>
+                <tr><th>Last Workspace Activity</th><td>{html.escape(last_active_human)}</td></tr>
+                <tr><th>Personal Storage</th><td>{"Provisioned" if fs_info.get("profile_dir_exists") else "Not yet created"}</td></tr>
+                <tr><th>Web Filtering Policy</th><td>{"Active" if fs_info.get("squid_acl_exists") else "Standard"}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="rui-card">
+        <div class="rui-card-header">
+          <div>
+            <h2 class="rui-card-title">Recent Account Activity</h2>
+            <p class="rui-card-subtitle">Latest administrative and lifecycle events</p>
+          </div>
+        </div>
+        <div class="rui-table-wrap">
+          <table class="rui-table">
+            <thead><tr><th>Event</th><th>Details</th><th>Status</th><th>When</th></tr></thead>
+            <tbody>{exec_audit_rows}</tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== DEVELOPER MODE ==================== -->
+    <div id="viewDev" class="view-hidden">
+      <div class="rui-grid-2 rui-mb-4">
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <h2 class="rui-card-title">SSO &amp; Request Headers</h2>
+            <span class="rui-badge rui-badge-primary">Live Session</span>
+          </div>
+          <div class="rui-table-wrap"><table class="rui-table"><tbody>{_render_kv_table(sso)}</tbody></table></div>
+        </section>
+
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <h2 class="rui-card-title">LLDAP Directory Profile</h2>
+            <span class="rui-badge rui-badge-neutral">users.db</span>
+          </div>
+          <div class="rui-table-wrap"><table class="rui-table"><tbody>{_render_kv_table(lldap_merged)}</tbody></table></div>
+        </section>
+      </div>
+
+      <div class="rui-grid-2 rui-mb-4">
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <h2 class="rui-card-title">Cloud Browser &amp; Network</h2>
+            <span class="rui-badge rui-badge-neutral">gateway.db</span>
+          </div>
+          <div class="rui-table-wrap"><table class="rui-table"><tbody>{_render_kv_table(session_merged)}</tbody></table></div>
+        </section>
+
+        <section class="rui-card">
+          <div class="rui-card-header">
+            <h2 class="rui-card-title">Lifecycle &amp; Offboarding State</h2>
+            <span class="rui-badge rui-badge-neutral">Read-Only</span>
+          </div>
+          <div class="rui-table-wrap"><table class="rui-table"><tbody>{_render_kv_table(lifecycle_merged)}</tbody></table></div>
+        </section>
+      </div>
+
+      <section class="rui-card rui-mb-4">
+        <div class="rui-card-header">
+          <h2 class="rui-card-title">Recent Audit Events</h2>
+        </div>
+        <div class="rui-table-wrap">
+          <table class="rui-table">
+            <thead><tr><th>Timestamp</th><th>Action</th><th>Actor</th><th>Target</th><th>Result</th><th>Detail</th></tr></thead>
+            <tbody>{audit_rows}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="rui-card">
+        <div class="rui-card-header">
+          <h2 class="rui-card-title">Raw Stored Record (JSON)</h2>
+          <button class="rui-btn rui-btn-secondary rui-btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('rawJson').textContent)">Copy JSON</button>
+        </div>
+        <pre id="rawJson" class="rui-mono" style="background:#0f172a;color:#e2e8f0;padding:14px;border-radius:var(--rui-radius,6px);overflow:auto;font-size:.78rem;margin:0;">{raw_json}</pre>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function setMode(mode) {{
+      const isDev = mode === 'dev';
+      document.getElementById('viewExec').classList.toggle('view-hidden', isDev);
+      document.getElementById('viewDev').classList.toggle('view-hidden', !isDev);
+      document.getElementById('btnExec').classList.toggle('active', !isDev);
+      document.getElementById('btnDev').classList.toggle('active', isDev);
+      try {{ localStorage.setItem('whoami_mode', mode); }} catch (e) {{}}
+    }}
+    try {{
+      const saved = localStorage.getItem('whoami_mode');
+      if (saved === 'dev' || saved === 'exec') setMode(saved);
+    }} catch (e) {{}}
+  </script>
+</body>
+</html>"""
+
+
+def _collect_whoami_data(request: Request) -> dict:
+    user, groups = request_identity(request)
+    if not user:
+        source = request.client.host if request.client else ""
+        row = query("SELECT username, groups FROM sessions WHERE ip = ?", (source,))
+        if row:
+            user = row[0]["username"]
+            groups = row[0]["groups"] or ""
+
+    sso = {
+        "remote_user": user or None,
+        "remote_name": request.headers.get("Remote-Name") or None,
+        "remote_email": request.headers.get("Remote-Email") or None,
+        "remote_groups": [g.strip() for g in groups.split(",") if g.strip()],
+        "remote_ip": request.headers.get("X-Real-IP") or (request.client.host if request.client else None),
+        "ssl_client_verify": request.headers.get("X-SSL-Client-Verify") or None,
+        "ssl_client_dn": request.headers.get("X-SSL-Client-DN") or None,
+    }
+
+    lldap_info = {"profile": None, "groups": [], "attributes": {}}
+    if user and os.path.exists(LLDAP_DB_PATH):
+        try:
+            lconn = sqlite3.connect(f"file:{LLDAP_DB_PATH}?mode=ro", uri=True)
+            lconn.row_factory = sqlite3.Row
+            urow = lconn.execute(
+                "SELECT user_id, email, display_name, first_name, last_name, creation_date, uuid FROM users WHERE user_id = ?",
+                (user,),
+            ).fetchone()
+            if urow:
+                lldap_info["profile"] = dict(urow)
+            grows = lconn.execute(
+                "SELECT g.display_name FROM memberships m JOIN groups g ON m.group_id = g.group_id WHERE m.user_id = ? ORDER BY g.display_name",
+                (user,),
+            ).fetchall()
+            lldap_info["groups"] = [r["display_name"] for r in grows]
+            arows = lconn.execute(
+                "SELECT attribute_name, value FROM user_attributes WHERE user_id = ?",
+                (user,),
+            ).fetchall()
+            lldap_info["attributes"] = {r["attribute_name"]: r["value"] for r in arows}
+            lconn.close()
+        except Exception as exc:
+            lldap_info["error"] = str(exc)
+
+    gateway_info = {"session": None, "offboarding": None, "network_policy": [], "audit_log": []}
+    if user:
+        srows = query("SELECT * FROM sessions WHERE username = ?", (user,))
+        if srows:
+            gateway_info["session"] = dict(srows[0])
+        orows = query("SELECT * FROM offboarding WHERE username = ?", (user,))
+        if orows:
+            gateway_info["offboarding"] = dict(orows[0])
+        nrows = query("SELECT * FROM network_policy")
+        gateway_info["network_policy"] = [dict(r) for r in nrows]
+        arows = query(
+            "SELECT * FROM offboarding_audit WHERE target = ? OR actor = ? ORDER BY id DESC LIMIT 25",
+            (user, user),
+        )
+        gateway_info["audit_log"] = [dict(r) for r in arows]
+
+    fs_info = {}
+    if user:
+        san = sanitize(user)
+        fs_info["profile_dir_exists"] = os.path.isdir(os.path.join(PROFILES_DIR, san))
+        fs_info["squid_acl_exists"] = os.path.isfile(os.path.join(SQUID_USERS_DIR, f"{san}.conf"))
+        fs_info["avatar_stored"] = _find_avatar_file(user) is not None
+
+    return {"readonly": True, "sso": sso, "lldap": lldap_info, "gateway": gateway_info, "filesystem": fs_info}
+
+
+@app.get("/whoami/avatar")
+async def whoami_avatar(request: Request):
+    user, _ = request_identity(request)
+    if not user:
+        source = request.client.host if request.client else ""
+        row = query("SELECT username FROM sessions WHERE ip = ?", (source,))
+        if row:
+            user = row[0]["username"]
+    av = _find_avatar_file(user or "")
+    if av:
+        ext = os.path.splitext(av)[1].lower()
+        mt = {".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}.get(ext, "image/jpeg")
+        with open(av, "rb") as f:
+            return Response(content=f.read(), media_type=mt, headers={"Cache-Control": "private, max-age=300"})
+    return Response(content=_default_avatar_svg(user or "?"), media_type="image/svg+xml")
+
+
+@app.get("/api/whoami")
+async def api_whoami(request: Request):
+    return _collect_whoami_data(request)
+
+
+@app.get("/whoami", response_class=HTMLResponse)
+async def whoami_page(request: Request):
+    return HTMLResponse(_render_whoami_html(_collect_whoami_data(request)))
