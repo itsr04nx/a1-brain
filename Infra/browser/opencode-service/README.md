@@ -32,6 +32,7 @@ the host once:
 install -d -m 0755 /home/ubuntu/Workspace/browser/opencode-service
 install -m 0755 Infra/browser/opencode-service/opencode-web \
   /home/ubuntu/Workspace/browser/opencode-service/opencode-web
+sudo chown root:root /home/ubuntu/Workspace/browser/opencode-service/opencode-web
 # Apply the gateway compose mount and reload the gateway code
 docker compose -f /home/ubuntu/Workspace/browser/docker-compose.yml \
   up -d --no-deps browser-gateway

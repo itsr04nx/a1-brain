@@ -124,6 +124,7 @@ by the desktop autostart until the deployment steps below run.
 install -d -m 0755 /home/ubuntu/Workspace/browser/opencode-service
 install -m 0755 ~/Memory/Infra/browser/opencode-service/opencode-web \
   /home/ubuntu/Workspace/browser/opencode-service/opencode-web
+sudo chown root:root /home/ubuntu/Workspace/browser/opencode-service/opencode-web
 # Add the matching browser-gateway volume from Infra/browser/docker-compose.yml:
 #   /home/ubuntu/Workspace/browser/opencode-service:/home/ubuntu/Workspace/browser/opencode-service:ro
 docker compose -f /home/ubuntu/Workspace/browser/docker-compose.yml \
