@@ -1,0 +1,155 @@
+#!/usr/bin/with-contenv bash
+# ---------------------------------------------------------------------------
+# OpenCode web wrapper supervisor (ROH-8)
+#
+# Runs as a LinuxServer.io custom service inside every browser workspace that
+# owns OpenCode.  The wrapper in /config/.local/bin/opencode-web used to be
+# started only by the desktop autostart, so closing/restarting the session left
+# nothing listening on :4096 and opencode.rohan.run.place broke.
+#
+# This loop keeps a listener alive:
+#   * auto-detects the container's browser-net IPv4 (no hard-coded address)
+#   * probes <browser-ip>:4096 every $OPENCODE_SUPERVISOR_INTERVAL seconds
+#   * starts /config/.local/bin/opencode-web as uid 1000 when the port is down
+#   * backs off if the wrapper keeps failing, and logs every action
+#
+# The service is installed by mounting this directory at /custom-services.d.
+# It can also be run by hand for a one-off rollout:
+#   docker exec -d -u 0 ff-rohan /config/.local/bin/opencode-web-supervisor
+# ---------------------------------------------------------------------------
+set -uo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}
+
+WRAPPER="${OPENCODE_WEB_WRAPPER:-/config/.local/bin/opencode-web}"
+PORT="${OPENCODE_PORT:-4096}"
+# The browser-net subnet is fixed in the gateway (BROWSER_NET).  Only the last
+# octet is dynamic, so match the subnet instead of pinning 172.30.0.11.
+BROWSER_SUBNET_RE="${OPENCODE_BROWSER_SUBNET_RE:-^172\.30\.}"
+INTERVAL="${OPENCODE_SUPERVISOR_INTERVAL:-20}"
+STATE_DIR="${OPENCODE_WEB_STATE_DIR:-/config/.local/state/opencode-web}"
+LOG="${STATE_DIR}/supervisor.log"
+MAX_LOG_BYTES="${OPENCODE_SUPERVISOR_LOG_BYTES:-2097152}"
+RUN_AS="${OPENCODE_RUN_AS:-abc}"
+
+mkdir -p "$STATE_DIR" 2>/dev/null || true
+chown 1000:1000 "$STATE_DIR" 2>/dev/null || true
+touch "$LOG" 2>/dev/null || true
+chown 1000:1000 "$LOG" 2>/dev/null || true
+
+log() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG" >&2
+}
+
+rotate_log() {
+  if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt "$MAX_LOG_BYTES" ]; then
+    tail -n 5000 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+    chown 1000:1000 "$LOG" 2>/dev/null || true
+  fi
+}
+
+# Pick the address on browser-net without assuming which interface name Docker
+# assigned.  172.30.0.0/24 is the fixed browser-net range in
+# Infra/browser/gateway/app.py; browser-internal is 172.31.0.0/24 and is
+# deliberately not matched.
+browser_ip() {
+  local ip=""
+  if command -v ip >/dev/null 2>&1; then
+    ip=$(ip -4 -o addr show scope global 2>/dev/null \
+      | awk '{print $4}' | cut -d/ -f1 \
+      | grep -E "$BROWSER_SUBNET_RE" | head -n1)
+  fi
+  if [ -z "$ip" ]; then
+    ip=$(hostname -I 2>/dev/null | tr ' ' '\n' \
+      | grep -E "$BROWSER_SUBNET_RE" | head -n1)
+  fi
+  printf '%s' "$ip"
+}
+
+port_open() {
+  local host="$1"
+  timeout 3 bash -c "exec 3<>/dev/tcp/${host}/${PORT}" 2>/dev/null
+}
+
+run_wrapper() {
+  if command -v s6-setuidgid >/dev/null 2>&1; then
+    s6-setuidgid "$RUN_AS" env \
+      HOME=/config USER="$RUN_AS" LOGNAME="$RUN_AS" \
+      PATH="/config/.local/bin:/usr/local/bin:/usr/bin:/bin" \
+      "$WRAPPER"
+  else
+    env HOME=/config USER="$RUN_AS" LOGNAME="$RUN_AS" \
+      PATH="/config/.local/bin:/usr/local/bin:/usr/bin:/bin" \
+      "$WRAPPER"
+  fi
+}
+
+# One supervisor per workspace.  If a manual loop is already running, leave it
+# alone; s6 will simply retry this short-lived unit later.
+exec 9>"$STATE_DIR/supervisor.lock" 2>/dev/null || true
+if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+  echo "opencode-web supervisor already running; exiting" >&2
+  exit 0
+fi
+
+rotate_log
+log "supervisor starting (wrapper=$WRAPPER port=$PORT interval=${INTERVAL}s)"
+
+backoff=5
+while true; do
+  ip="$(browser_ip)"
+
+  if [ -z "$ip" ]; then
+    log "no browser-net IPv4 yet; retrying in ${INTERVAL}s"
+    sleep "$INTERVAL"
+    continue
+  fi
+
+  if port_open "$ip"; then
+    backoff=5
+    sleep "$INTERVAL"
+    continue
+  fi
+
+  if [ ! -x "$WRAPPER" ]; then
+    log "wrapper missing or not executable: $WRAPPER; retrying in 60s"
+    sleep 60
+    continue
+  fi
+
+  rotate_log
+  log "listener ${ip}:${PORT} is down; starting wrapper (backoff=${backoff}s)"
+  run_wrapper >>"$LOG" 2>&1 &
+  child=$!
+
+  up=0
+  for _ in $(seq 1 30); do
+    if ! kill -0 "$child" 2>/dev/null; then
+      break
+    fi
+    if port_open "$ip"; then
+      up=1
+      break
+    fi
+    sleep 1
+  done
+
+  if [ "$up" -eq 1 ]; then
+    backoff=5
+    log "listener ${ip}:${PORT} is up (pid ${child}); supervising"
+    # Wait for the wrapper to exit, then restart it.  If a desktop autostart
+    # instance is the one holding the port, this loop never starts a second.
+    wait "$child" 2>/dev/null || true
+    log "wrapper exited; restarting in 5s"
+    sleep 5
+    continue
+  fi
+
+  log "wrapper did not open ${ip}:${PORT} within 30s; killing pid ${child}"
+  kill "$child" 2>/dev/null || true
+  wait "$child" 2>/dev/null || true
+  sleep "$backoff"
+  backoff=$(( backoff * 2 ))
+  if [ "$backoff" -gt 120 ]; then
+    backoff=120
+  fi
+done

@@ -84,6 +84,7 @@ services:
       - /home/ubuntu/Memory:/docs:ro
       - /home/ubuntu/Workspace/authelia/nginx/avatars:/avatars:ro
       - /home/ubuntu/Workspace/run-ui:/run-ui:ro
+      - /home/ubuntu/Workspace/browser/opencode-service:/home/ubuntu/Workspace/browser/opencode-service:ro
     networks:
       control-net:
         ipv4_address: 172.33.0.3

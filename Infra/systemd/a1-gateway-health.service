@@ -1,0 +1,11 @@
+[Unit]
+Description=Alert when browser-gateway /health reports a stalled idle reaper
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/a1-gateway-health
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30

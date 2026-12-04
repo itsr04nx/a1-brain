@@ -61,6 +61,12 @@ MAX_SESSIONS = int(os.getenv("MAX_SESSIONS", "3"))
 # Shared OpenCode web host: the workspace that owns the single instance.
 OPENCODE_OWNER = os.getenv("OPENCODE_WORKSPACE_USER", "rohan")
 OPENCODE_PORT = int(os.getenv("OPENCODE_PORT", "4096"))
+# LinuxServer custom service that keeps the OpenCode web wrapper alive even
+# when the desktop autostart does not run. Mounted read-only into the owner's
+# workspace so s6 restarts it on exit (ROH-8).
+OPENCODE_SERVICE_DIR = os.getenv(
+    "OPENCODE_SERVICE_DIR", "/home/ubuntu/Workspace/browser/opencode-service"
+)
 OPENCODE_READY_TTL = int(os.getenv("OPENCODE_READY_TTL", "15"))
 # How long a cold OpenCode listener may take before we give up. Kept short so a
 # broken workspace can never tie up a worker thread for minutes.
@@ -79,6 +85,13 @@ _opencode_ready_lock = threading.Lock()
 # serves /api/workspace, the idle reaper and every other Docker call.
 _opencode_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="opencode-ready")
 FF_IMAGE = os.getenv("FF_IMAGE", "lscr.io/linuxserver/firefox:latest")
+
+
+def opencode_service_ready() -> bool:
+    """True when the host has the s6 custom service file to mount."""
+    return os.path.isfile(os.path.join(OPENCODE_SERVICE_DIR, "opencode-web"))
+
+
 NGINX_IP = os.getenv("NGINX_IP", "172.30.0.2")
 # Mail protocols (IMAP/SMTP) are published on the docker bridge gateway,
 # not proxied by nginx. Point mail hostnames at the host so 993/465/587
@@ -1048,6 +1061,25 @@ def create_container(user: str, ip: str) -> None:
     for _mail_host in ("webmail", "webmail.rohan.run.place"):
         all_hosts[_mail_host] = NGINX_IP
 
+    volumes = {
+        f"{name}-config": {"bind": "/config", "mode": "rw"},
+        policies: {"bind": "/usr/lib/firefox/distribution/policies.json", "mode": "ro"},
+        "/home/ubuntu/Workspace/browser/internal-ca.crt": {"bind": "/usr/lib/firefox/distribution/internal-ca.crt", "mode": "ro"},
+        "/home/ubuntu/Workspace/browser/selkies-proot": {"bind": "/usr/local/bin/selkies-proot", "mode": "ro"},
+        "/home/ubuntu/Workspace/browser/00-proxy.sh": {"bind": "/etc/profile.d/00-proxy.sh", "mode": "ro"},
+    }
+    if user == OPENCODE_OWNER:
+        # s6 custom service: keeps the OpenCode web listener alive independently
+        # of the desktop autostart (ROH-8).  The host directory must exist; an
+        # empty bind mount would silently supervise nothing.
+        if opencode_service_ready():
+            volumes[OPENCODE_SERVICE_DIR] = {"bind": "/custom-services.d", "mode": "ro"}
+        else:
+            log.warning(
+                "opencode supervisor not mounted: %s/opencode-web is missing",
+                OPENCODE_SERVICE_DIR,
+            )
+
     container = dc().containers.create(
         FF_IMAGE,
         name=name,
@@ -1085,13 +1117,7 @@ def create_container(user: str, ip: str) -> None:
             "no_proxy": "localhost,127.0.0.1,172.30.0.0/24,172.31.0.0/24,172.18.0.0/16,rohan.run.place,*.rohan.run.place",
             "NO_PROXY": "localhost,127.0.0.1,172.30.0.0/24,172.31.0.0/24,172.18.0.0/16,rohan.run.place,*.rohan.run.place",
         },
-        volumes={
-            f"{name}-config": {"bind": "/config", "mode": "rw"},
-            policies: {"bind": "/usr/lib/firefox/distribution/policies.json", "mode": "ro"},
-            "/home/ubuntu/Workspace/browser/internal-ca.crt": {"bind": "/usr/lib/firefox/distribution/internal-ca.crt", "mode": "ro"},
-            "/home/ubuntu/Workspace/browser/selkies-proot": {"bind": "/usr/local/bin/selkies-proot", "mode": "ro"},
-            "/home/ubuntu/Workspace/browser/00-proxy.sh": {"bind": "/etc/profile.d/00-proxy.sh", "mode": "ro"},
-        },
+        volumes=volumes,
         extra_hosts=all_hosts,
         dns=[GATEWAY_IP, "172.30.0.5"],
         shm_size="1g",
@@ -1148,6 +1174,19 @@ def container_missing_secure_mode(container) -> bool:
         return True
 
 
+def container_has_bind(container, destination: str) -> bool:
+    """True when a container has a bind mount at *destination*."""
+    try:
+        binds = (container.attrs.get("HostConfig") or {}).get("Binds") or []
+    except Exception:
+        return False
+    for bind in binds:
+        parts = bind.split(":")
+        if len(parts) >= 2 and parts[1] == destination:
+            return True
+    return False
+
+
 def container_is_stale(container) -> bool:
     """True when a session predates the current session configuration."""
     try:
@@ -1161,6 +1200,14 @@ def container_is_stale(container) -> bool:
         return False
     # Secure mode (share broker) must be present before a session can be used.
     if container_missing_secure_mode(container):
+        return True
+    # The OpenCode owner needs the wrapper supervisor mount. Only recreated
+    # workspaces get new mounts, so apply it on the next pause/stop cycle.
+    if (
+        labels.get("browser.user") == OPENCODE_OWNER
+        and opencode_service_ready()
+        and not container_has_bind(container, "/custom-services.d")
+    ):
         return True
     for key in ("SELKIES_MANUAL_RESOLUTION", "SELKIES_MANUAL_WIDTH", "SELKIES_MANUAL_HEIGHT"):
         if env.get(key) not in (None, "", "0", "false", "False"):

@@ -76,3 +76,81 @@ No evidence of an IP change. `ff-rohan` held `172.30.0.11` continuously since cr
 - Keep the dedicated executor + negative cache: a broken OpenCode workspace can no longer take down MyApps.
 - Keep `a1-brain` `Infra/browser/gateway/app.py` in sync with production so a repo redeploy keeps the fix.
 - Optional: rate-limit/backoff the nginx `auth_request` for OpenCode to avoid client retry storms during cold starts.
+
+---
+
+## CEO Decision (Elizabeth Sinclair) — 2026-12-03
+
+**Incident acknowledged and closed.** The root cause has been eliminated and the fixes are deployed and verified in production. The coupling between a failing optional service (OpenCode) and the shared gateway has been removed.
+
+### Approved follow-up actions:
+
+1. **Alert on reaper stall** — IT to wire `reaper_stalled` / `reaper_age_s > 180` into the monitoring stack (netdata/alertmanager or equivalent). This is a high-leverage, low-effort win that would have caught the freeze at 14:57 UTC.
+
+2. **Supervise the OpenCode web wrapper** — IT to add s6 supervision (or a simple health-restart loop) for `/config/.local/bin/opencode-web` inside the `ff-rohan` container so it survives desktop/session restarts. This addresses the *trigger* (the wrapper dying), not just the *amplifier* (the gateway thread pool).
+
+3. **Keep the defensive code in sync** — Confirmed: `a1-brain/Infra/browser/gateway/app.py` is the source of truth. A repo redeploy will carry the fix.
+
+4. **Deferred** — nginx `auth_request` rate-limiting/backoff for OpenCode. The negative cache + dedicated executor already bounds the blast radius. Revisit only if cold-start storms reappear.
+
+### Accountability
+
+- **IT (Michael O'Connor):** Owns follow-ups 1, 2, 3. Target: s6 supervision and alert wired within 1 week.
+- **CEO:** Will verify closure at next operational review.
+
+*Recorded in task comments for durable trail.*
+
+---
+
+## Follow-up implementation status — 2026-12-04
+
+| Follow-up | State | Where |
+| --- | --- | --- |
+| Alert on `reaper_stalled` / `reaper_age_s > 180` | Implemented in repo; host install pending | `Infra/scripts/a1-gateway-health`, `Infra/systemd/a1-gateway-health.{service,timer}` |
+| Supervise the OpenCode web wrapper | Implemented in repo; host install + container recreate pending | `Infra/browser/opencode-service/opencode-web`, gateway mount in `Infra/browser/gateway/app.py` |
+| Keep gateway defensive code in sync | Done (commit `ea08177`) | `Infra/browser/gateway/app.py` |
+| nginx `auth_request` rate-limit/backoff | Deferred by CEO decision above | — |
+
+Production check on 2026-12-04 11:58 UTC: `GET http://172.30.0.4:8080/health`
+returned `ok=true`, `reaper_stalled=false`, `reaper_age_s=52`, and the idle
+reaper's `last_status` was `ok`. The original gateway incident is fixed, but
+this follow-up is **not yet installed on a1**; the wrapper is still started only
+by the desktop autostart until the deployment steps below run.
+
+### Install (host `a1`)
+
+```bash
+# 1. Wrapper supervisor (s6 custom service for ff-rohan)
+install -d -m 0755 /home/ubuntu/Workspace/browser/opencode-service
+install -m 0755 ~/Memory/Infra/browser/opencode-service/opencode-web \
+  /home/ubuntu/Workspace/browser/opencode-service/opencode-web
+# Add the matching browser-gateway volume from Infra/browser/docker-compose.yml:
+#   /home/ubuntu/Workspace/browser/opencode-service:/home/ubuntu/Workspace/browser/opencode-service:ro
+docker compose -f /home/ubuntu/Workspace/browser/docker-compose.yml \
+  up -d --no-deps browser-gateway
+
+# 2. Reaper alert timer
+install -m 0755 ~/Memory/Infra/scripts/a1-gateway-health /usr/local/bin/a1-gateway-health
+install -m 0644 ~/Memory/Infra/systemd/a1-gateway-health.service \
+  ~/Memory/Infra/systemd/a1-gateway-health.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now a1-gateway-health.timer
+
+# 3. Activate supervision on the already-running workspace (bridge until the
+#    next recreate applies the /custom-services.d mount)
+docker cp ~/Memory/Infra/browser/opencode-service/opencode-web \
+  ff-rohan:/config/.local/bin/opencode-web-supervisor
+docker exec -d -u 0 ff-rohan sh -c \
+  'chmod 755 /config/.local/bin/opencode-web-supervisor && /config/.local/bin/opencode-web-supervisor'
+```
+
+### Verify
+
+```bash
+systemctl list-timers a1-gateway-health.timer
+/usr/local/bin/a1-gateway-health; echo rc=$?          # 0 while healthy
+docker exec ff-rohan tail -n 20 /config/.local/state/opencode-web/supervisor.log
+curl -fsS http://172.30.0.11:4096/ >/dev/null && echo "opencode listening"
+```
+
+Full service notes: `Infra/browser/opencode-service/README.md`.
