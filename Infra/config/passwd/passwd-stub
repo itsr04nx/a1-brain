@@ -1,0 +1,28 @@
+#!/bin/sh
+# Homelab hardening: local password changes are disabled on this host.
+# LLDAP is the single source of truth for passwords and Linux authenticates
+# through SSSD.  Local /etc/shadow passwords must never diverge from LLDAP.
+REAL=/usr/local/sbin/passwd.real
+
+# Read-only status queries are harmless and useful for admins.
+case "$1" in
+  -S|--status)
+    exec "$REAL" "$@" ;;
+esac
+
+cat >&2 <<'EOF'
+Local password changes are disabled on this host.
+
+Your password is managed by LLDAP and is kept in sync with Linux
+automatically.
+
+To change your password (self-service):
+  * LLDAP directory portal : https://user.rohan.run.place
+  * Authelia SSO settings : https://auth.rohan.run.place  -> Settings
+
+If your password was compromised, reset it with the "Forgot password?"
+link on https://auth.rohan.run.place or from the LLDAP portal above.
+
+Contact a homelab administrator if you are locked out.
+EOF
+exit 1

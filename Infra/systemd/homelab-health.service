@@ -1,0 +1,16 @@
+[Unit]
+Description=Homelab Health Probe API (Uptime Kuma)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/homelab-health-api
+Restart=always
+RestartSec=3
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

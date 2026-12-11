@@ -47,6 +47,16 @@ services:
       - LLDAP_LDAP_USER_EMAIL=admin@rohan.run.place
       - LLDAP_LDAP_USER_PASS=__REDACTED__
       - LLDAP_HTTP_URL=https://user.rohan.run.place
+      # Self-service password reset. LLDAP is the source of truth, so a reset
+      # here immediately becomes the Linux password via SSSD.
+      - LLDAP_SMTP_OPTIONS__ENABLE_PASSWORD_RESET=true
+      - LLDAP_SMTP_OPTIONS__SERVER=mail.rohan.run.place
+      - LLDAP_SMTP_OPTIONS__PORT=587
+      - LLDAP_SMTP_OPTIONS__SMTP_ENCRYPTION=STARTTLS
+      - LLDAP_SMTP_OPTIONS__USER=admin@rohan.run.place
+      - LLDAP_SMTP_OPTIONS__PASSWORD=__REDACTED__
+      - "LLDAP_SMTP_OPTIONS__FROM=Rohan Directory <no-reply@rohan.run.place>"
+      - "LLDAP_SMTP_OPTIONS__REPLY_TO=Rohan Homelab <admin@rohan.run.place>"
     volumes:
       - ./data/lldap:/data
     networks:

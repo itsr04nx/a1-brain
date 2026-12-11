@@ -28,7 +28,10 @@ All users, mailboxes, single sign-on access, and profile avatars across rohan.ru
 - **URL**: [https://user.rohan.run.place](https://user.rohan.run.place) (also [https://users.rohan.run.place](https://users.rohan.run.place))
 - **Access Rule**: Accessible to **all authenticated users** via Authelia SSO.
 - **Role Separation**:
-  - **Standard Users**: Can view their own profile, edit personal details (display name, email, avatar photo), and change their own account password.
+  - **Standard Users**: Can view their own profile, edit personal details.
+  - **Password changes**: self-service only through the LLDAP portal
+    (<https://user.rohan.run.place/reset-password/step1>); local `passwd` is
+    disabled on the host. See section 5.
   - **Administrators (`lldap_admin` / `admins`)**: Have full access to create users, edit groups, delete accounts, and manage permissions.
 - **Default Bootstrap Admin Credentials**:
   - **Username**: `admin`
@@ -75,8 +78,30 @@ All users, mailboxes, single sign-on access, and profile avatars across rohan.ru
 
 ---
 
-## 5. Host & Cockpit Administration Credentials
+## 5. Password Policy & Self-Service Reset
+
+LLDAP is the **only** place a password is stored. Linux authenticates through
+SSSD against LLDAP, and local password changes are disabled on `a1`:
+
+- `/usr/bin/passwd` is a non-setuid stub that prints self-service guidance
+  (the real binary lives at `/usr/local/sbin/passwd.real`, mode `0700`).
+- `/etc/pam.d/common-password` is `password requisite pam_deny.so`, so even
+  privileged `pam_chauthtok()` calls fail.
+- The local `admin` and `rohan` shadow entries are locked (`!`) so a stale hash
+  can never authenticate.
+
+**To change or recover a password**, users go to
+<https://user.rohan.run.place/reset-password/step1> ("Forgot password?"). LLDAP
+emails a one-time link and writes the new password; SSSD, SSO, mail, and webmail
+all follow immediately. Administrators can also set a password in the LLDAP UI.
+
+Authelia's own reset flow does **not** write to LLDAP and must not be used for
+recovery. See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full runbook.
+
+## 6. Host & Cockpit Administration Credentials
 
 - **Cockpit URL**: [https://cockpit.rohan.run.place](https://cockpit.rohan.run.place) (or `https://100.72.142.64:9091` over Tailscale)
 - **Allowed Users**: `ubuntu`, `root` (removed from `disallowed-users`)
-- **Credentials**: Both `ubuntu` and `root` are synchronized to use the root password hash in `/etc/shadow`.
+- **`ubuntu`**: the only local break-glass account with a local shadow password
+  and sudo. Use it only when SSSD/LLDAP is unavailable; it is not an LLDAP user.
+- **`root`**: not reachable by password login; use `sudo` from `ubuntu`.

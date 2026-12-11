@@ -12,6 +12,7 @@
 | `webmail.rohan.run.place` | SnappyMail Client | 8888 | one_factor | Yes | Supported |
 | `koel.rohan.run.place` | Koel Music Server (100.107.161.3:8000) | 8000 | Native Koel Auth | No | N/A |
 | `browser.rohan.run.place` | Browser Gateway (172.30.0.4:8080) | 8080 | one_factor | Yes | Supported |
+| `status.rohan.run.place` | Uptime Kuma (172.30.0.6:3001) | 3001 | bypass | No | N/A |
 
 ## Mail Services
 
@@ -60,3 +61,26 @@ Public Internet / Tailscale
 | 9091 | Authelia API | authelia | Identity provider & OIDC endpoints |
 | 3000 | OpenHands | openhands-app | AI coding assistant web application |
 | 4096 | OpenCode | opencode-tailnet | OpenCode serve CLI tailnet server |
+
+## Homelab Health Probes & Monitoring
+
+A stdlib Python service on the host exposes JSON health probes to the
+`browser-net` Docker gateway, and Uptime Kuma polls them every 60 s.
+
+| Item | Value |
+| :--- | :--- |
+| Probe service | `homelab-health.service` → `/usr/local/bin/homelab-health-api` |
+| Listen address | `172.30.0.1:17173` (not publicly exposed) |
+| Aggregate endpoint | `GET /health` → `200` healthy / `503` unhealthy |
+| Monitors | 34 `Paperclip CEO Agent`, 35 `SSSD / LLDAP Authentication`, 36 `Linux <-> LLDAP Password Sync` |
+| Alert channel | `Homelab Email Alerts` (SMTP) → `admin@rohan.run.place` |
+| Public status page | <https://status.rohan.run.place> (36 monitors, 5 groups) |
+
+| Probe | Detects |
+| :--- | :--- |
+| `/health/paperclip-ceo` | Agent down, `error`/`failed` state, or non-empty `errorReason` |
+| `/health/sssd-ldap` | SSSD offline or stale LLDAP bind credential in `sssd.conf` |
+| `/health/password-sync` | `passwd` re-enabled, PAM stack restored, or an LLDAP user with a local `/etc/shadow` hash |
+
+Provisioning script: `Infra/scripts/kuma-add-health-monitors.py`. Full details:
+`Infra/PASSWORD_POLICY_AND_HEALTH.md`.

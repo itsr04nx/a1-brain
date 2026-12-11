@@ -150,3 +150,28 @@ server {
 
 ---
 *Generated on: Sun Nov 01 2026*
+---
+
+## Self-Service Password Reset Bypass (LLDAP)
+
+Locked-out users have no Authelia session, so the LLDAP reset pages must be
+reachable without SSO. Two locations in the `user.rohan.run.place` /
+`users.rohan.run.place` server blocks answer **before** the `auth_request`:
+
+```nginx
+# LLDAP self-service password reset (LLDAP is the password source of truth).
+location ~ ^/(reset-password|reset)(/|$) {
+    proxy_pass http://lldap:17170;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Everything else on the LLDAP host still requires `two_factor`. The reset flow
+sends a one-time token by email and writes the new password directly to LLDAP,
+which SSSD then serves to Linux, SSO, and mail.
+
+See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full recovery runbook.

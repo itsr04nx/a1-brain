@@ -116,5 +116,6 @@ homelab-user-audit admin
 ## 5. Further Documentation
 
 - **[Disaster Recovery Runbook](DISASTER_RECOVERY.md)**: Detailed step-by-step restoration procedure for humans and AI agents.
+- **[Password Policy & Health Monitoring](PASSWORD_POLICY_AND_HEALTH.md)**: LLDAP-authoritative passwords, `passwd` lockdown, self-service reset, health probes, and Uptime Kuma alerting.
 - **[Architecture Specification](ARCHITECTURE.md)**: Deep dive into network topology, authentication flow, mail pipeline, and security boundaries.
 - **[Credentials & Secrets Map](CREDENTIALS_AND_SECRETS_MAP.md)**: Comprehensive mapping of all passwords, secrets, tokens, and storage locations.

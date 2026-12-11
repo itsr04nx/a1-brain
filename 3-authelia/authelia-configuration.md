@@ -95,3 +95,29 @@
   - Smart target-service indicator badge (`🌐 MyApps`, `🎵 Koel`, etc.) dynamically parsed from the `rd` URL redirect parameter.
   - Floating label inputs, modern toggle icons, and high-contrast royal blue gradient submit button (`#2563eb` -> `#1d4ed8`).
   - Seamless full-screen Application Launcher portal for authenticated sessions with client-side card deduplication.
+
+---
+
+## Password Reset: Do Not Use Authelia for LDAP Accounts
+
+Authelia's built-in reset flow (`identity_validation.reset_password`) sends its
+mail correctly, but it **does not persist the new password to LLDAP** — it was
+verified empirically that the subsequent login still expects the old password.
+Because LLDAP is the source of truth for every credential (Linux, SSO, IMAP/SMTP,
+webmail), Authelia reset must not be offered as an account-recovery path.
+
+- **Authelia Settings → password change**: keeps working for identity
+  verification/2FA metadata, but it does not update the LDAP bind password.
+- **Supported recovery**: LLDAP self-service reset at
+  <https://user.rohan.run.place/reset-password/step1> (see
+  `Infra/PASSWORD_POLICY_AND_HEALTH.md`).
+- LLDAP's SMTP client is configured through `LLDAP_SMTP_OPTIONS__*` in
+  `Infra/authelia/docker-compose.yml` and delivers via
+  `mail.rohan.run.place:587` (STARTTLS, valid certificate).
+- Nginx bypasses Authelia for `/reset-password/` and `/reset/` on the LLDAP host
+  so locked-out users can reach the reset form.
+
+> `identity_validation.reset_password.jwt_secret` and
+> `storage.encryption_key` are still placeholder values in the live config.
+> The encryption key cannot be rotated without an Authelia data migration, and
+> it only protects 2FA/WebAuthn material — not user passwords.
