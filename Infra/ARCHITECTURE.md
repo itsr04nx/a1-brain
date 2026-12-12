@@ -55,6 +55,9 @@
 | `mailpit` | `axllent/mailpit:latest` | 1025, 8025 | 0.0.0.0:1025, 8025 (via Nginx)| Dev catch-all SMTP sink & message inspection viewer |
 | `openhands-app` | `openhands:latest` | 3000 | 100.72.142.64:3000 | Autonomous AI development agent |
 
+**Host-level (non-container) services**:
+- `opencode.service` (systemd, user `ubuntu`): `opencode serve --service --port 4096 --hostname 0.0.0.0`, v2.2.5. Reachable from Docker networks at `172.30.0.1:4096`; ufw allows 4096 only from `172.16.0.0/12`, never the public internet.
+
 ---
 
 ## 3. Authentication & Directory Pipeline
@@ -71,7 +74,9 @@
    - Access Control Rules:
      - `auth.rohan.run.place` -> Policy: `bypass` (Public login gateway).
      - `user.rohan.run.place`, `users.rohan.run.place`, `mailpit.rohan.run.place` -> Policy: `one_factor`, restricted to `group:admins`.
-     - `cockpit`, `openhands`, `opencode`, `mail`, `webmail` -> Policy: `one_factor`, open to all authenticated users.
+     - `cockpit`, `openhands`, `mail`, `webmail` -> Policy: `one_factor`, open to all authenticated users.
+     - `opencode.rohan.run.place` (workspace instance in `ff-rohan`) -> Policy: `two_factor`, groups `admins`, `opencode`, `ai-dev-core`, `service-accounts`, `agents`, `apps-all`.
+     - `opencode-host.rohan.run.place` (A1 host instance) -> Policy: `two_factor`, restricted to `group:admins`; all other users fall through to `default_policy: deny`.
 
 3. **Mailserver Dovecot v2.4 LDAP Integration**:
    - `ACCOUNT_PROVISIONER=LDAP`
@@ -216,6 +221,49 @@ To offload agent execution, model tool invocation, testing suites, and sandbox r
   - `~/Desktop/Firefox.desktop`, a double-click desktop icon;
   - `touch ~/.config/panel-reload` so the running panel rescans immediately.
 - Firefox tolerates a stale `.parentlock` after an unclean stop, so Restart reliably brings the browser back.
+
+#### Screen sharing broker (secure per-share links)
+- **Dedicated share subdomain**: `https://<32-hex-id>.share.rohan.run.place/` (wildcard DNS resolves to the host IP).
+- **Bearer token credential**: the URL fragment `#token=<token>` carries a per-share token with a role (`viewer`, `controller`, `take`).
+- **Broker endpoint**: `/api/workspace/share` handles creation, listing and revocation.
+- **Secure mode**: all shares use Selkies secure mode (`SELKIES_ENABLE_BASIC_AUTH=false`, `SELKIES_ENABLE_COLLAB=true`).
+- **Owner token delivery**: `/owner/connect` returns `/?token=<owner-token>` for MyApps access.
+- **Token sync**: `sync_selkies_tokens()` synchronizes the owner token and active share tokens with the running Selkies container.
+- **Revocation**: `revoke_workspace_share()` sets `revoked_at`, invalidates the token table and disconnects clients immediately.
+- **Take-control**: `mk_control=true` gives a guest full keyboard/mouse control while the owner watches.
+- **TTL**: shares expire after a configurable 15 m–24 h window and are revoked automatically.
+- **Email notification**: share creation calls `_share_audit()` and `send_share_email()` to the owner's inbox.
+
+#### Share email notifications
+- **Sender**: `myapps@rohan.run.place` (MyApps Workspaces); **Reply-To**: `admin@rohan.run.place`.
+- **Subject**: `[MyApps] {mode_label} link created for your workspace`.
+- **Body**: greeting with display name, mode description, expiry, creation attribution (who/when/IP), share link with copy button, role description, security reminder, signature.
+- **Delivery**: SMTP to `mailserver:587` with STARTTLS, login `admin@rohan.run.place`; verified by delivering to `rohan@rohan.run.place`.
+
+#### Share integration points
+- **Gateway**: `/api/workspace/share` (create/list/revoke), `/share/authorize`, `/share/ping`.
+- **Portal**: Share button on the workspace card plus the share dialog modal.
+- **nginx**: share server block with `share.crt`/`share.key`, the `share_noquery` log format and a `no-referrer` Referrer-Policy.
+- **Selkies**: secure mode (`SELKIES_MASTER_TOKEN`, `POST /api/tokens`) enforces per-share roles.
+- **Token lifecycle**: owner token stable, share token short-lived, token sync TTL 3 s.
+
+#### OpenCode web UI (workspace-backed)
+- **Route**: `https://opencode.rohan.run.place/` proxies to the OpenCode v2.4.3 instance inside `ff-rohan` (`172.30.0.11:4096`), launched by `/config/.local/bin/opencode-web` from `labwc` autostart.
+- **Shared instance**: the workspace IDE and the web UI share `HOME=/config`, `opencode.db` and the provider login; the IDE service stays on `127.0.0.1:49374`.
+- **SSO**: nginx requires an Authelia `two_factor` session (`admins`, `opencode`, `ai-dev-core`, `service-accounts`, `agents`, `apps-all`) and injects the upstream Basic header itself, so the browser never sees the service password.
+- **Start on demand**: `/internal/opencode-authz` in `browser-gateway` authenticates the request, starts or unpauses `ff-rohan`, waits for port 4096 and refreshes `last_seen`; a 15 s ready-cache avoids repeated waits and `@oc_starting` renders a holding page while the instance boots.
+- **Idle standby**: covered by the MyApps idle policy; an open stream refreshes `last_seen`, so the instance pauses only after the stream disconnects.
+- **Assets**: `_assets`/`icons` and `site.webmanifest` skip the auth subrequest but still proxy to the workspace instance.
+
+#### OpenCode on the A1 host (admin-only)
+- **Purpose**: `https://opencode-host.rohan.run.place/` exposes the host's own `opencode.service` (v2.2.5, systemd, `opencode serve --service --port 4096 --hostname 0.0.0.0`) for debugging and IT operations.
+- **Reachability**: nginx reaches it at `172.30.0.1:4096` over `browser-net`. ufw allows 4096 only from `172.16.0.0/12`; it is never public.
+- **Admin gate (external)**: Authelia rule `opencode-host.rohan.run.place` -> `two_factor`, subject `group:admins`; everyone else hits `default_policy: deny`.
+- **Admin gate (in-container)**: sessions reaching nginx from `172.30.0.x` bypass Authelia by IP, so `browser-gateway` also enforces the admin-only host list (`firewall`, `metrics`, `jobs`, `opencode-host`). Non-admins get `403 Admins only`.
+- **TLS**: dedicated Let's Encrypt certificate `opencode-host.rohan.run.place` (webroot, expires 2027-03-04) with a deploy hook that copies `fullchain.pem`/`privkey.pem` into `authelia/nginx/ssl/opencode-host.{crt,key}` and reloads nginx.
+- **Credential**: the host service password lives in `/home/ubuntu/.config/opencode/service.json`; nginx injects the matching Basic header, so admins never handle it.
+- **Portal**: admins additionally see the **OpenCode (A1 Host)** card; the workspace card stays the shared `ff-rohan` instance.
+- **Verification**: `rohan`/`admin` -> `200` on `/`, `/api/config`, `/api/session`; unauthenticated -> `302` to `auth.rohan.run.place`; `jack`/`sohamp` -> `403` at the gateway and `deny` in Authelia.
 
 ### 6. User Offboarding & Network Policy (Phase 1)
 
