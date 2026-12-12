@@ -27,6 +27,12 @@ services:
       - "koel.rohan.run.place:172.30.0.2"
       - "status.rohan.run.place:172.30.0.2"
       - "paperclip.rohan.run.place:172.30.0.2"
+      - "myapps.rohan.run.place:172.30.0.2"
+      - "metrics.rohan.run.place:172.30.0.2"
+      - "ui.rohan.run.place:172.30.0.2"
+      - "autoconfig.rohan.run.place:172.30.0.2"
+      - "autodiscover.rohan.run.place:172.30.0.2"
+      - "jobs.rohan.run.place:172.30.0.2"
     networks:
       browser-net:
         ipv4_address: 172.30.0.6

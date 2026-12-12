@@ -15,11 +15,10 @@
       "Enabled": false,
       "Locked": true
     },
-    "ResumePreviousSession": true,
     "Homepage": {
       "URL": "https://auth.rohan.run.place/",
-      "StartPage": "previous-session",
-      "Locked": false
+      "StartPage": "homepage",
+      "Locked": true
     },
     "DisableTelemetry": true,
     "DisableFirefoxAccounts": true,
@@ -76,17 +75,9 @@
         "Value": true,
         "Status": "locked"
       },
-      "browser.startup.page": {
-        "Value": 3,
-        "Status": "default"
-      },
-      "browser.sessionstore.resume_from_crash": {
-        "Value": true,
-        "Status": "default"
-      },
       "browser.startup.homepage": {
         "Value": "https://auth.rohan.run.place/",
-        "Status": "default"
+        "Status": "locked"
       },
       "browser.newtabpage.enabled": {
         "Value": false,

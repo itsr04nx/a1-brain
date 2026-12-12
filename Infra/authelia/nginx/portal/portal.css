@@ -59,14 +59,20 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
+  /* Use dynamic viewport height where supported (mobile address bar) */
+  min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--font-sans) !important;
   -webkit-font-smoothing: antialiased;
   background-color: #f8fafc !important;
   color: #0f172a !important;
   overflow-x: hidden;
+  /* Prevent text size adjustment on orientation change */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-/* Ambient subtle background for login / reset stages */
+/* Ambient subtle background for login / reset stages - optimized for mobile */
 body:has(#first-factor-stage)::before,
 body:has(#reset-password-step1-stage)::before,
 body:has(#reset-password-step2-stage)::before {
@@ -74,15 +80,50 @@ body:has(#reset-password-step2-stage)::before {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   background:
     radial-gradient(circle at 50% 50%, rgba(248, 250, 252, 0.88) 0%, rgba(241, 245, 249, 0.96) 100%),
     url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=80') center/cover no-repeat;
+  /* Disable heavy blur on mobile for performance */
   filter: blur(32px);
-  transform: scale(1.05);
+  transform: scale(1.02);
   z-index: 0;
   pointer-events: none;
+}
+
+/* Reduce motion for users who prefer it */
+@media (prefers-reduced-motion: reduce) {
+  body:has(#first-factor-stage)::before,
+  body:has(#reset-password-step1-stage)::before,
+  body:has(#reset-password-step2-stage)::before {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    background-image: radial-gradient(circle at 50% 50%, rgba(248, 250, 252, 0.88) 0%, rgba(241, 245, 249, 0.96) 100%) !important;
+  }
+}
+
+/* Mobile optimizations: disable heavy background effects on small screens */
+@media (max-width: 768px) {
+  body:has(#first-factor-stage)::before,
+  body:has(#reset-password-step1-stage)::before,
+  body:has(#reset-password-step2-stage)::before {
+    filter: blur(16px) !important;
+    transform: scale(1.01) !important;
+    background-attachment: scroll !important;
+  }
+}
+
+@media (max-width: 480px) {
+  body:has(#first-factor-stage)::before,
+  body:has(#reset-password-step1-stage)::before,
+  body:has(#reset-password-step2-stage)::before {
+    filter: none !important;
+    transform: none !important;
+    background-image: radial-gradient(circle at 50% 50%, rgba(248, 250, 252, 0.92) 0%, rgba(241, 245, 249, 0.98) 100%) !important;
+  }
 }
 
 /* ==========================================================================
@@ -92,7 +133,9 @@ body:has(#reset-password-step2-stage)::before {
 #reset-password-step1-stage,
 #reset-password-step2-stage {
   min-height: 100vh !important;
-  width: 100vw !important;
+  min-height: 100dvh !important;
+  width: 100% !important;
+  max-width: 100vw !important;
   padding: 40px 16px !important;
   display: flex !important;
   align-items: center !important;
@@ -100,6 +143,8 @@ body:has(#reset-password-step2-stage)::before {
   box-sizing: border-box !important;
   position: relative !important;
   z-index: 1 !important;
+  /* Prevent horizontal overflow */
+  overflow-x: hidden !important;
 }
 
 #first-factor-stage::before,
@@ -133,13 +178,13 @@ header {
   z-index: 50 !important;
 }
 
-/* The Main Split-Screen Card */
+/* The Main Split-Screen Card (defensive: centered single-col until hero panel mounts) */
 #first-factor-stage > div.mx-auto,
 #reset-password-step1-stage > div.mx-auto,
 #reset-password-step2-stage > div.mx-auto {
-  max-width: 1080px !important;
+  max-width: 480px !important;
   width: 92vw !important;
-  min-height: 640px !important;
+  min-height: auto !important;
   background: #ffffff !important;
   border-radius: 16px !important;
   border: 1px solid rgba(0, 0, 0, 0.08) !important;
@@ -152,6 +197,17 @@ header {
   box-sizing: border-box !important;
   z-index: 2 !important;
   animation: cardFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Desktop-only split layout. Kept behind min-width so these higher-specificity
+   :has() rules cannot out-rank the mobile (max-width: 860px/480px) overrides. */
+@media (min-width: 861px) {
+  #first-factor-stage > div.mx-auto:has(.salesskip-hero-panel),
+  #reset-password-step1-stage > div.mx-auto:has(.salesskip-hero-panel),
+  #reset-password-step2-stage > div.mx-auto:has(.salesskip-hero-panel) {
+    max-width: 1080px !important;
+    min-height: 640px !important;
+  }
 }
 
 @keyframes cardFadeIn {
@@ -189,23 +245,47 @@ header {
   right: 0;
   bottom: 0;
   background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.88) 0%, rgba(29, 78, 216, 0.94) 100%),
-    url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
+    linear-gradient(165deg, rgba(15, 23, 42, 0.25) 0%, rgba(30, 58, 138, 0.56) 55%, rgba(15, 23, 42, 0.84) 100%),
+    url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1400&q=85') center/cover no-repeat;
   z-index: 1;
 }
 
 .salesskip-hero-panel.reset-hero::before {
   background:
-    linear-gradient(135deg, rgba(30, 64, 175, 0.88) 0%, rgba(15, 23, 42, 0.94) 100%),
-    url('https://images.unsplash.com/photo-1554469384-e58fac16e23a?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
+    linear-gradient(165deg, rgba(15, 23, 42, 0.30) 0%, rgba(30, 64, 175, 0.60) 55%, rgba(15, 23, 42, 0.86) 100%),
+    url('https://images.unsplash.com/photo-1554469384-e58fac16e23a?auto=format&fit=crop&w=1400&q=85') center/cover no-repeat;
+}
+
+.salesskip-hero-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.salesskip-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .salesskip-star-icon {
   position: relative;
   z-index: 2;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   background: transparent !important;
+  flex-shrink: 0;
 }
 
 .salesskip-star-icon svg {
@@ -228,21 +308,23 @@ header {
 
 .salesskip-hero-title {
   font-family: var(--font-sans) !important;
-  font-size: 3.2rem !important;
+  font-size: 2.65rem !important;
   font-weight: 800 !important;
-  line-height: 1.08 !important;
+  line-height: 1.12 !important;
   color: #ffffff !important;
   letter-spacing: -0.03em !important;
   margin: 0 !important;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
   background: transparent !important;
 }
 
 .salesskip-hero-desc {
   font-size: 0.95rem !important;
-  line-height: 1.5 !important;
-  color: rgba(255, 255, 255, 0.9) !important;
-  margin: 16px 0 0 0 !important;
-  max-width: 380px !important;
+  line-height: 1.55 !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  margin: 14px 0 0 0 !important;
+  max-width: 390px !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
   background: transparent !important;
 }
 
@@ -285,17 +367,31 @@ svg.salesskip-geo-lines,
 #first-factor-stage .flex-col.items-stretch,
 #reset-password-step1-stage .flex-col.items-stretch,
 #reset-password-step2-stage .flex-col.items-stretch {
-  flex: 1 1 50% !important;
-  width: 50% !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
   max-width: 540px !important;
   background: #ffffff !important;
-  padding: 56px 48px !important;
+  padding: 48px 40px !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: center !important;
   box-sizing: border-box !important;
   position: relative !important;
   z-index: 2 !important;
+}
+
+@media (min-width: 861px) {
+  #first-factor-stage > div.mx-auto:has(.salesskip-hero-panel) .flex-col.items-stretch,
+  #reset-password-step1-stage > div.mx-auto:has(.salesskip-hero-panel) .flex-col.items-stretch,
+  #reset-password-step2-stage > div.mx-auto:has(.salesskip-hero-panel) .flex-col.items-stretch {
+    flex: 1 1 50% !important;
+    width: 50% !important;
+    padding: 56px 48px !important;
+  }
+}
+
+#first-factor-stage:has(#salesskip-footer-links) div:has(> #reset-password-button) {
+  display: none !important;
 }
 
 #salesskip-right-header,
@@ -345,7 +441,7 @@ svg.salesskip-geo-lines,
   background-color: #ffffff !important;
   color: #0f172a !important;
   padding: 8px 14px !important;
-  font-size: 0.875rem !important;
+  font-size: 16px !important; /* Prevents zoom on iOS/Android */
   transition: all 0.15s ease !important;
 }
 
@@ -364,8 +460,8 @@ svg.salesskip-geo-lines,
   background-color: #2563eb !important;
   color: #ffffff !important;
   font-weight: 600 !important;
-  font-size: 0.925rem !important;
-  height: 44px !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 48px !important; /* Better touch target */
   border-radius: 8px !important;
   border: none !important;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
@@ -388,8 +484,8 @@ svg.salesskip-geo-lines,
   color: #0f172a !important;
   border: 1.5px solid #cbd5e1 !important;
   font-weight: 600 !important;
-  font-size: 0.925rem !important;
-  height: 44px !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 48px !important; /* Better touch target */
   border-radius: 8px !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
   transition: all 0.15s ease !important;
@@ -446,7 +542,9 @@ div:has(> #passkey-sign-in-button) {
    ========================================================================== */
 #second-factor-stage {
   min-height: 100vh !important;
-  width: 100vw !important;
+  min-height: 100dvh !important;
+  width: 100% !important;
+  max-width: 100vw !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -454,6 +552,7 @@ div:has(> #passkey-sign-in-button) {
   background: #f8fafc !important;
   position: relative !important;
   z-index: 1 !important;
+  overflow-x: hidden !important;
 }
 
 #second-factor-stage > div.mx-auto {
@@ -498,7 +597,9 @@ div:has(> #passkey-sign-in-button) {
   color: #ffffff !important;
   border-radius: 8px !important;
   font-weight: 600 !important;
-  padding: 10px 16px !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 48px !important; /* Better touch target */
+  padding: 10px 24px !important;
   border: none !important;
   transition: background-color 0.15s ease !important;
 }
@@ -512,6 +613,9 @@ div:has(> #passkey-sign-in-button) {
   background-color: transparent !important;
   color: #475569 !important;
   border: 1px solid #e2e8f0 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 48px !important; /* Better touch target */
+  padding: 10px 24px !important;
 }
 
 #second-factor-stage button[variant="ghost"]:hover {
@@ -526,6 +630,10 @@ div:has(> #passkey-sign-in-button) {
 /* Standard Royal Blue Top Navigation Bar in Settings */
 nav.fixed.top-0,
 nav.fixed.top-0.bg-primary {
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
   background-color: #2563eb !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
   color: #ffffff !important;
@@ -762,20 +870,30 @@ main.grow:has(#change-password-button) {
   flex-direction: column !important;
   align-items: center !important;
   justify-content: flex-start !important;
-  padding-top: 60px !important;
+  padding: 84px 20px 48px 20px !important;
 }
 
-div[data-slot="card"]:has(#change-password-button),
-div:has(> div > div > #change-password-button),
-div:has(> div > #change-password-button) {
+div:has(> #sec-identity-card) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 20px !important;
   width: 100% !important;
-  max-width: 520px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+}
+
+div[data-slot="card"]:has(#change-password-button) {
+  width: 100% !important;
+  max-width: 600px !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 16px !important;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
   padding: 0 !important;
-  margin: 20px auto 0 auto !important;
+  margin: 0 auto !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
 }
@@ -896,6 +1014,190 @@ div[data-slot="card"]:has(#change-password-button) div.border.rounded .flex.item
   color: #334155 !important;
 }
 
+/* Identity overview injected above the Account Security card (/settings/security) */
+.sec-identity-card {
+  width: 100% !important;
+  max-width: 600px !important;
+  margin: 0 auto !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  color: #0f172a !important;
+  flex: 0 0 auto !important;
+}
+
+.sec-id-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding: 22px 24px 18px 24px !important;
+}
+
+.sec-id-avatar {
+  width: 54px !important;
+  height: 54px !important;
+  border-radius: 12px !important;
+  object-fit: cover !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #eff6ff !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
+.sec-id-avatar-loading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #2563eb !important;
+  font-size: 1.2rem !important;
+  font-weight: 800 !important;
+  background: linear-gradient(135deg, #eff6ff, #dbeafe) !important;
+  animation: secPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes secPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.sec-id-intro {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.sec-id-name {
+  margin: 0 !important;
+  font-size: 1.18rem !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.25 !important;
+  color: #0f172a !important;
+}
+
+.sec-id-sub {
+  margin: 3px 0 0 0 !important;
+  font-size: 0.8rem !important;
+  line-height: 1.45 !important;
+  color: #64748b !important;
+  overflow-wrap: anywhere !important;
+}
+
+.sec-id-sub strong {
+  color: #334155 !important;
+  font-weight: 700 !important;
+}
+
+.sec-id-groups {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  margin-top: 8px !important;
+}
+
+.sec-id-group {
+  display: inline-flex !important;
+  align-items: center !important;
+  background: #eff6ff !important;
+  color: #2563eb !important;
+  border: 1px solid #dbeafe !important;
+  border-radius: 9999px !important;
+  padding: 2px 8px !important;
+  font-size: 0.66rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap !important;
+}
+
+.sec-id-group-more {
+  background: #f8fafc !important;
+  color: #64748b !important;
+  border-color: #e2e8f0 !important;
+}
+
+.sec-id-open {
+  align-self: flex-start !important;
+  flex-shrink: 0 !important;
+  margin-left: auto !important;
+  color: #2563eb !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  padding: 4px 8px !important;
+  border-radius: 6px !important;
+  transition: background-color 0.15s ease !important;
+}
+
+.sec-id-open:hover {
+  background: #eff6ff !important;
+}
+
+.sec-id-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 1px !important;
+  background: #e2e8f0 !important;
+  border-top: 1px solid #e2e8f0 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.sec-id-stat {
+  background: #ffffff !important;
+  padding: 12px 18px !important;
+  min-width: 0 !important;
+}
+
+.sec-id-stat span {
+  display: block !important;
+  font-size: 0.64rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #64748b !important;
+  margin-bottom: 3px !important;
+}
+
+.sec-id-stat strong {
+  display: block !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.35 !important;
+}
+
+.sec-id-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 12px 20px !important;
+  background: #f8fafc !important;
+  font-size: 0.72rem !important;
+  color: #64748b !important;
+}
+
+.sec-id-foot a {
+  color: #2563eb !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+}
+
+.sec-id-foot a:hover {
+  text-decoration: underline !important;
+}
+
+@media (max-width: 560px) {
+  .sec-id-head { padding: 18px !important; flex-wrap: wrap !important; }
+  .sec-id-open { margin-left: 0 !important; order: 3 !important; }
+  .sec-id-grid { grid-template-columns: 1fr !important; }
+  .sec-id-foot { flex-direction: column !important; align-items: flex-start !important; gap: 6px !important; padding: 12px 18px !important; }
+}
+
 /* The Change Password Button */
 button#change-password-button,
 #change-password-button {
@@ -910,7 +1212,7 @@ button#change-password-button,
   color: #ffffff !important;
   border: none !important;
   border-radius: 12px !important;
-  font-size: 0.925rem !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
   font-weight: 700 !important;
   letter-spacing: 0.04em !important;
   text-transform: uppercase !important;
@@ -944,6 +1246,8 @@ button#change-password-button:active,
   border-radius: 8px !important;
   padding: 8px 22px !important;
   font-weight: 600 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 44px !important; /* Better touch target */
   border: 1px solid #2563eb !important;
 }
 
@@ -955,6 +1259,8 @@ button#change-password-button:active,
 
 #password-change-dialog-cancel {
   border-radius: 8px !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 44px !important; /* Better touch target */
   padding: 8px 18px !important;
   font-weight: 600 !important;
 }
@@ -994,7 +1300,7 @@ button:has(.text-primary-foreground):not(#settings-menu):not(#change-password-bu
   border: 1px solid #2563eb !important;
   border-radius: 8px !important;
   padding: 8px 20px !important;
-  font-size: 0.85rem !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
   font-weight: 600 !important;
   letter-spacing: 0.04em !important;
   text-transform: uppercase !important;
@@ -1009,7 +1315,7 @@ button:has(.text-primary-foreground):not(#settings-menu):not(#change-password-bu
   width: auto !important;
   max-width: 140px !important;
   min-width: 80px !important;
-  height: 38px !important;
+  height: 44px !important; /* Better touch target */
 }
 
 button[id$="-add"]:hover,
@@ -1362,6 +1668,8 @@ div:has(> #methods-dialog) button {
   border: 1px solid #2563eb !important;
   border-radius: 10px !important;
   padding: 18px 24px !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  min-height: 56px !important; /* Better touch target */
   transition: all 0.15s ease !important;
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
   cursor: pointer !important;
@@ -1426,8 +1734,10 @@ div:has(> #methods-dialog) button:hover {
   background-color: #2563eb !important;
   color: #ffffff !important;
   font-weight: 600 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
   border: 1px solid #2563eb !important;
   border-radius: 8px !important;
+  height: 44px !important; /* Better touch target */
   padding: 8px 22px !important;
   cursor: pointer !important;
   transition: all 0.15s ease !important;
@@ -1448,6 +1758,8 @@ button#dialog-cancel {
   border: 1px solid #fecaca !important;
   border-radius: 8px !important;
   font-weight: 600 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 44px !important; /* Better touch target */
   padding: 8px 18px !important;
 }
 
@@ -1462,6 +1774,8 @@ button#dialog-previous {
   border: 1px solid #e2e8f0 !important;
   border-radius: 8px !important;
   font-weight: 600 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 44px !important; /* Better touch target */
   padding: 8px 18px !important;
 }
 
@@ -1476,6 +1790,8 @@ button#dialog-next {
   border: 1px solid #2563eb !important;
   border-radius: 8px !important;
   font-weight: 600 !important;
+  font-size: 16px !important; /* Minimum 16px for touch targets */
+  height: 44px !important; /* Better touch target */
   padding: 8px 18px !important;
 }
 
@@ -1598,6 +1914,31 @@ code, pre, .font-mono {
   padding: 5px 12px 5px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid #e2e8f0 !important;
+  text-decoration: none !important;
+  color: inherit !important;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.user-badge-card:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe !important;
+}
+
+.user-badge-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.user-badge-arrow {
+  color: #94a3b8;
+  flex-shrink: 0;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.user-badge-card:hover .user-badge-arrow {
+  color: #2563eb;
+  transform: translateX(1px);
 }
 
 .user-avatar-bubble {
@@ -1714,12 +2055,13 @@ code, pre, .font-mono {
   background-color: #ffffff;
   border: 1px solid #e2e8f0 !important;
   border-radius: var(--radius-sm);
-  padding: 10px 14px 10px 38px;
-  font-size: 0.85rem;
+  padding: 12px 14px 12px 38px;
+  font-size: 16px; /* Minimum 16px for touch targets */
   color: #0f172a;
   font-family: var(--font-sans);
   outline: none !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  height: 44px; /* Better touch target */
 }
 
 .portal-search-input:focus {
@@ -1737,13 +2079,14 @@ code, pre, .font-mono {
   background-color: #ffffff;
   border: 1px solid #e2e8f0 !important;
   color: #64748b;
-  font-size: 0.775rem;
+  font-size: 16px; /* Minimum 16px for touch targets */
   font-family: var(--font-sans);
   font-weight: 500;
-  padding: 7px 14px;
+  padding: 10px 16px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all 0.15s ease;
+  min-height: 40px; /* Better touch target */
 }
 
 .category-filter-btn:hover {
@@ -1844,6 +2187,7 @@ code, pre, .font-mono {
   #reset-password-step2-stage {
     padding: 24px 16px !important;
     min-height: 100vh !important;
+    min-height: 100dvh !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -1949,6 +2293,8 @@ code, pre, .font-mono {
      --------------------------------------------------------- */
   #second-factor-stage {
     padding: 20px 14px !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
   }
 
   #second-factor-stage > div.mx-auto {
@@ -2083,6 +2429,8 @@ code, pre, .font-mono {
   #reset-password-step1-stage,
   #reset-password-step2-stage {
     padding: 12px 8px !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
   }
 
   #first-factor-stage > div.mx-auto,
@@ -2204,15 +2552,15 @@ code, pre, .font-mono {
 .app-card-workspace {
   padding: 0 !important;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   gap: 0;
   cursor: default;
+  overflow: hidden;
 }
 .app-card-workspace:hover {
   transform: none;
-  border-color: #e2e8f0 !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
 }
 .app-card-main {
   display: flex;
@@ -2221,41 +2569,58 @@ code, pre, .font-mono {
   padding: 22px 24px;
   text-decoration: none;
   min-width: 0;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  flex: 1;
+  border-radius: var(--radius-sm);
 }
-.ws-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+.app-card-workspace .app-card-main {
+  padding-right: 8px;
+}
+.app-meta-workspace {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
 }
 .ws-state {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #64748b;
+  line-height: 1.2;
 }
 .ws-state::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #94a3b8;
+  flex-shrink: 0;
 }
 .ws-state[data-ws-state="ok"]::before { background: #16a34a; }
 .ws-state[data-ws-state="warn"]::before { background: #d97706; }
 .ws-state[data-ws-state="bad"]::before { background: #dc2626; }
 .ws-state[data-ws-state="busy"]::before { background: #2563eb; }
-.ws-actions { display: flex; gap: 6px; }
+
+/* Horizontal workspace control bar without background or border. */
+.ws-rail {
+  position: static;
+  transform: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  margin-right: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  flex-shrink: 0;
+  z-index: 2;
+}
 .ws-btn {
   font: inherit;
   font-size: 0.76rem;
@@ -2272,7 +2637,215 @@ code, pre, .font-mono {
 .ws-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .ws-btn-primary { background: #2563eb; border-color: #2563eb; color: #ffffff; }
 .ws-btn-primary:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+.ws-ico { width: 13px; height: 13px; display: block; }
+.ws-ico-resume, .ws-ico-start { display: none; }
+.ws-icon-btn[data-ws-action="resume"] .ws-ico-pause,
+.ws-icon-btn[data-ws-action="start"] .ws-ico-stop { display: none; }
+.ws-icon-btn[data-ws-action="resume"] .ws-ico-resume,
+.ws-icon-btn[data-ws-action="start"] .ws-ico-start { display: block; }
+.ws-icon-btn {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  line-height: 1;
+  transition: transform 0.12s ease, opacity 0.12s ease !important;
+}
+.ws-icon-btn svg { width: 14px; height: 14px; }
+.ws-icon-share { color: #2563eb !important; }
+.ws-icon-pause { color: #b45309 !important; }
+.ws-icon-stop { color: #b91c1c !important; }
+.ws-icon-restart { color: #1d4ed8 !important; }
+.ws-icon-btn:hover:not(:disabled) {
+  background: transparent !important;
+  border: none !important;
+  transform: scale(1.14);
+}
+.ws-icon-btn:disabled { opacity: 0.35 !important; }
+.ws-icon-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
 @media (max-width: 640px) {
   .app-card-main { padding: 14px 16px; gap: 14px; }
-  .ws-bar { padding: 10px 14px; }
+  .app-card-workspace .app-card-main { padding-right: 6px; }
+  .ws-rail { margin-right: 10px; gap: 1px; padding: 0; }
+  .ws-icon-btn { width: 20px !important; height: 20px !important; min-width: 20px !important; }
+  .ws-icon-btn svg { width: 12px; height: 12px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* MyApps share dialog                                                */
+/* ------------------------------------------------------------------ */
+.share-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.share-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+}
+.share-panel {
+  position: relative;
+  width: min(680px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  font-family: inherit;
+}
+.share-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 0;
+}
+.share-head h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.share-head p { margin: 0; color: #64748b; font-size: 0.86rem; }
+.share-close {
+  font: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.share-close:hover { color: #0f172a; }
+.share-body { padding: 18px 24px 22px; }
+.share-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.share-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  cursor: pointer;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.share-mode:hover { border-color: #94a3b8; }
+.share-mode.selected {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.share-mode input { position: absolute; opacity: 0; pointer-events: none; }
+.share-mode-name { font-weight: 700; font-size: 0.88rem; }
+.share-mode-desc { color: #64748b; font-size: 0.74rem; line-height: 1.35; }
+.share-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.share-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.78rem; font-weight: 600; color: #334155; }
+.share-field em { font-style: normal; font-weight: 400; color: #94a3b8; }
+.share-field select,
+.share-field input {
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+}
+.share-warning {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 9px 11px;
+  margin-bottom: 14px;
+}
+.share-warning[data-kind="controller"],
+.share-warning[data-kind="take"] {
+  color: #9f1239;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+.share-actions { display: flex; align-items: center; gap: 12px; }
+.share-status { font-size: 0.8rem; color: #475569; }
+.share-status[data-kind="error"] { color: #b91c1c; }
+.share-result {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  border-radius: 10px;
+}
+.share-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+  color: #1e3a8a;
+}
+.share-link-row { display: flex; gap: 8px; }
+.share-link-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 8px 10px;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+}
+.share-result-hint { margin: 8px 0 0; font-size: 0.74rem; color: #1e40af; }
+.share-list-wrap { margin-top: 18px; }
+.share-list-wrap h3 { margin: 0 0 8px; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+.share-list { display: flex; flex-direction: column; gap: 8px; }
+.share-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+.share-item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.share-item-main strong { font-size: 0.84rem; }
+.share-item-main span { font-size: 0.74rem; color: #64748b; }
+.share-empty { margin: 0; font-size: 0.8rem; color: #94a3b8; }
+.share-email-note { margin: 18px 0 0; font-size: 0.74rem; color: #94a3b8; }
+.ws-btn-danger { color: #b91c1c; border-color: #fecaca; background: #fff; }
+.ws-btn-danger:hover:not(:disabled) { background: #fef2f2; border-color: #fca5a5; }
+@media (max-width: 640px) {
+  .share-modes { grid-template-columns: 1fr; }
+  .share-row { grid-template-columns: 1fr; }
+  .share-head { padding: 18px 18px 0; }
+  .share-body { padding: 14px 18px 18px; }
 }

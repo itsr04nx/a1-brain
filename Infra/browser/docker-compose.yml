@@ -68,18 +68,33 @@ services:
       SQUID_BLOCKED_DOMAINS: /squid_blocked_domains.txt
       DB_PATH: /data/gateway.db
       IDLE_PAUSE_MINUTES: "20"
-      IDLE_STOP_MINUTES: "1440"
+      IDLE_STOP_MINUTES: "180"
       ALLOWED_GROUPS: "admins,apps-all,ai-dev-core,browser"
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       ADGUARD_USER: ${ADGUARD_USER:-admin}
       ADGUARD_PASS: ${ADGUARD_PASS:-}
+      SHARE_SECRET: ${SHARE_SECRET:-}
+      SHARE_BASE_DOMAIN: share.rohan.run.place
+      SHARE_DEFAULT_TTL: "3600"
+      SHARE_MAX_TTL: "86400"
+      SHARE_ALLOWED_GROUPS: "admins,apps-all,ai-dev-core,browser,myapps"
+      SMTP_HOST: mailserver
+      SMTP_PORT: "587"
+      SMTP_USER: admin@rohan.run.place
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: myapps@rohan.run.place
+      SMTP_FROM_NAME: MyApps Workspaces
+      SMTP_REPLY_TO: admin@rohan.run.place
       TZ: Asia/Kolkata
     volumes:
       - /home/ubuntu/Workspace/browser/profiles:/home/ubuntu/Workspace/browser/profiles
       - /home/ubuntu/Workspace/browser/squid/users:/home/ubuntu/Workspace/browser/squid/users
       - /home/ubuntu/Workspace/browser/squid/blocked_domains.txt:/squid_blocked_domains.txt
       - /home/ubuntu/Workspace/browser/data:/data
-      - /home/ubuntu/Workspace/browser/gateway/app.py:/app/app.py
+      # Mount the whole gateway dir (not just app.py). A single-file bind mount
+      # pins the inode: editors that save via rename leave the container running
+      # stale code, and a restart silently reverts to whatever is on disk.
+      - /home/ubuntu/Workspace/browser/gateway:/app
       - /home/ubuntu/Workspace/authelia/data/lldap:/lldap_data:rw
       - /home/ubuntu/Memory:/docs:ro
       - /home/ubuntu/Workspace/authelia/nginx/avatars:/avatars:ro

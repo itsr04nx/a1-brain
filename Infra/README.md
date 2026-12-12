@@ -120,3 +120,23 @@ homelab-user-audit admin
 - **[Optional Services](OPTIONAL_SERVICES.md)**: Taking non-critical services (Koel) offline without alerts, maintenance badges, or 502s — plus where `a1` capacity actually goes.
 - **[Architecture Specification](ARCHITECTURE.md)**: Deep dive into network topology, authentication flow, mail pipeline, and security boundaries.
 - **[Credentials & Secrets Map](CREDENTIALS_AND_SECRETS_MAP.md)**: Comprehensive mapping of all passwords, secrets, tokens, and storage locations.
+
+---
+
+## 6. Keeping the Repo in Sync
+
+The live configs are the source of truth; the repo mirrors them in two tracks.
+
+- **Non-secret configs** (nginx portal/error pages/snippets, browser gateway,
+  profiles, Squid ACLs, Uptime Kuma compose): `Infra/scripts/sync-configs.sh`.
+  `--check` reports drift and exits non-zero, so it can run from cron or CI.
+- **Secret-bearing configs** (nginx `default.conf`, Authelia compose, TLS keys,
+  databases, `.env`): `Infra/scripts/backup.sh`, which snapshots the databases
+  and rebuilds `Infra/secrets/homelab-secrets.tar.gz.age`. Never commit those
+  files in plaintext.
+
+```bash
+Infra/scripts/sync-configs.sh --check   # detect drift
+Infra/scripts/sync-configs.sh           # mirror non-secret configs
+sudo Infra/scripts/backup.sh            # refresh encrypted secret bundle
+```

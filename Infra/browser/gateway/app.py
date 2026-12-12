@@ -16,18 +16,27 @@ Responsibilities
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import hmac
 import html
 import json
 import logging
 import os
+import secrets
+import smtplib
+import ssl
 import uuid
 import datetime
 import re
 import sqlite3
 import time
+import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Dict, List, Optional
 
 import docker
@@ -39,8 +48,8 @@ import dns.rcode
 import dns.rrset
 import httpx
 from docker.errors import APIError, NotFound
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
 log = logging.getLogger("browser-gateway")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -48,6 +57,27 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 AUTHELIA_URL = os.getenv("AUTHELIA_URL", "http://authelia:9091").rstrip("/")
 DOCKER_HOST = os.getenv("DOCKER_HOST", "tcp://docker-socket-proxy:2375")
 MAX_SESSIONS = int(os.getenv("MAX_SESSIONS", "3"))
+
+# Shared OpenCode web host: the workspace that owns the single instance.
+OPENCODE_OWNER = os.getenv("OPENCODE_WORKSPACE_USER", "rohan")
+OPENCODE_PORT = int(os.getenv("OPENCODE_PORT", "4096"))
+OPENCODE_READY_TTL = int(os.getenv("OPENCODE_READY_TTL", "15"))
+# How long a cold OpenCode listener may take before we give up. Kept short so a
+# broken workspace can never tie up a worker thread for minutes.
+OPENCODE_READY_TIMEOUT = float(os.getenv("OPENCODE_READY_TIMEOUT", "15"))
+# After a failed readiness probe, fail fast for this long instead of retrying on
+# every request. This is what stops a persistently-down workspace from
+# saturating the thread pool.
+OPENCODE_FAIL_TTL = int(os.getenv("OPENCODE_FAIL_TTL", "60"))
+_opencode_ready_until = 0.0
+_opencode_ready_ip = ""
+_opencode_fail_until = 0.0
+_opencode_fail_reason = ""
+_opencode_ready_lock = threading.Lock()
+# Readiness probes do blocking Docker/TCP work. Run them on a private pool so a
+# slow or broken OpenCode workspace can never starve the default executor that
+# serves /api/workspace, the idle reaper and every other Docker call.
+_opencode_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="opencode-ready")
 FF_IMAGE = os.getenv("FF_IMAGE", "lscr.io/linuxserver/firefox:latest")
 NGINX_IP = os.getenv("NGINX_IP", "172.30.0.2")
 # Mail protocols (IMAP/SMTP) are published on the docker bridge gateway,
@@ -76,6 +106,37 @@ ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 ADGUARD_USER = os.getenv("ADGUARD_USER", "admin")
 ADGUARD_PASS = os.getenv("ADGUARD_PASS", "")
 TZ = os.getenv("TZ", "Asia/Kolkata")
+
+# Public screen-sharing broker.  SHARE_SECRET is the only long-lived secret:
+# the Selkies master token, the owner token and every share token are derived
+# from it, so a gateway restart never invalidates a live share.
+SHARE_SECRET = os.getenv("SHARE_SECRET", "")
+SHARE_BASE_DOMAIN = os.getenv("SHARE_BASE_DOMAIN", "share.rohan.run.place").strip(".")
+SHARE_DEFAULT_TTL = int(os.getenv("SHARE_DEFAULT_TTL", "3600"))
+SHARE_MAX_TTL = int(os.getenv("SHARE_MAX_TTL", "86400"))
+SHARE_TOKEN_SYNC_TTL = int(os.getenv("SHARE_TOKEN_SYNC_TTL", "3"))
+# A take-control link only holds keyboard/mouse authority while its guest page
+# keeps checking in.  This lets control fall back to the owner shortly after
+# the guest closes the tab, without the owner having to revoke anything.
+SHARE_TAKEOVER_WINDOW = int(os.getenv("SHARE_TAKEOVER_WINDOW", "75"))
+SHARE_MIN_TTL = int(os.getenv("SHARE_MIN_TTL", "300"))
+SHARE_ALLOWED_GROUPS = {
+    g.strip().lower()
+    for g in os.getenv(
+        "SHARE_ALLOWED_GROUPS", "admins,apps-all,ai-dev-core,browser,myapps"
+    ).split(",")
+    if g.strip()
+}
+
+# Outbound notification mail.  MyApps shares are announced to the owner's
+# mailbox; the sender is a dedicated, recognisable service identity.
+SMTP_HOST = os.getenv("SMTP_HOST", "mailserver")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "admin@rohan.run.place")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "myapps@rohan.run.place")
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "MyApps Workspaces")
+SMTP_REPLY_TO = os.getenv("SMTP_REPLY_TO", "admin@rohan.run.place")
 
 BROWSER_NET = "browser-net"
 INTERNAL_NET = "browser-internal"
@@ -109,6 +170,11 @@ PUBLIC_HOSTS = [
     "firewall.rohan.run.place",
     "internal.rohan.run.place",
     "status.rohan.run.place",
+    "jobs.rohan.run.place",
+    "ui.rohan.run.place",
+    "paperclip.rohan.run.place",
+    "metrics.rohan.run.place",
+    "opencode-host.rohan.run.place",
 ]
 
 DEFAULT_SHORT_NAMES = [
@@ -130,6 +196,11 @@ DEFAULT_SHORT_NAMES = [
     "firewall",
     "internal",
     "status",
+    "jobs",
+    "ui",
+    "paperclip",
+    "metrics",
+    "opencode-host",
 ]
 
 EXTRA_HOSTS = {h: NGINX_IP for h in PUBLIC_HOSTS + DEFAULT_SHORT_NAMES}
@@ -159,6 +230,7 @@ DEFAULT_GOTOS = [
     ("internal", "https://internal.rohan.run.place/", "Internal Homelab Hub", "Internal-only applications, developer portals and services", "Administration", "layers", 1),
     ("whoami", "https://auth.rohan.run.place/whoami", "WhoAmI", "Read-only inspector of all stored identity, group & session data for your account", "Administration", "user", 1),
     ("status", "https://status.rohan.run.place/", "System Status", "Live lightweight status indicator and auto-registering health monitor for all homelab services", "Infrastructure", "activity", 1),
+    ("jobs", "https://jobs.rohan.run.place/", "Scheduled Jobs & Audit", "Unified monitor, control plane, and audit log for host timers, cron, and app loops", "Infrastructure", "activity", 1),
 ]
 
 _client: Optional[docker.DockerClient] = None
@@ -247,6 +319,34 @@ def init_db() -> None:
                 detail TEXT,
                 result TEXT
             );
+            CREATE TABLE IF NOT EXISTS shares (
+                id_hash      TEXT PRIMARY KEY,
+                share_id     TEXT NOT NULL,
+                owner        TEXT NOT NULL,
+                role         TEXT NOT NULL DEFAULT 'viewer',
+                mk_control   INTEGER DEFAULT 0,
+                label        TEXT,
+                created_at   INTEGER,
+                created_by   TEXT,
+                expires_at   INTEGER,
+                revoked_at   INTEGER,
+                last_used    INTEGER,
+                last_ip      TEXT,
+                uses         INTEGER DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS shares_owner_idx
+                ON shares(owner, revoked_at, expires_at);
+            CREATE TABLE IF NOT EXISTS share_audit (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts         INTEGER,
+                share_hash TEXT,
+                owner      TEXT,
+                actor      TEXT,
+                action     TEXT,
+                detail     TEXT,
+                ip         TEXT,
+                result     TEXT
+            );
             """
         )
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
@@ -293,6 +393,291 @@ def execute(sql: str, args: tuple = ()) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+# --------------------------------------------------------------------------- #
+# public screen sharing: derived credentials + Selkies secure-mode token sync
+# --------------------------------------------------------------------------- #
+class TokenSyncNotSecure(RuntimeError):
+    """The workspace is not running Selkies secure mode yet."""
+
+
+SHARE_MODES = {
+    "viewer": {
+        "label": "View only",
+        "role": "viewer",
+        "mk_control": False,
+        "blurb": "The guest can watch your screen but cannot use the keyboard or mouse.",
+    },
+    "controller": {
+        "label": "Collaborate",
+        "role": "controller",
+        "mk_control": False,
+        "blurb": "The guest can watch and also use the keyboard and mouse with you.",
+    },
+    "take": {
+        "label": "Take control",
+        "role": "viewer",
+        "mk_control": True,
+        "blurb": "The guest controls the keyboard and mouse; you watch until they leave or you revoke the link.",
+    },
+}
+
+_SHARE_TOKEN_CACHE: Dict[str, float] = {}
+_SHARE_TOUCH: Dict[str, float] = {}
+
+
+def _derived_token(kind: str, subject: str) -> str:
+    """Derive a stable Selkies token from the one gateway secret.
+
+    Nothing is stored: the owner token, the per-user Selkies master token and
+    every share token can be recomputed after a restart, so live sessions and
+    share links survive redeployments as long as SHARE_SECRET is unchanged.
+    """
+    if not SHARE_SECRET:
+        raise TokenSyncNotSecure("SHARE_SECRET is not configured")
+    digest = hmac.new(
+        SHARE_SECRET.encode("utf-8"),
+        f"{kind}:{subject}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def owner_token(user: str) -> str:
+    return _derived_token("owner", user)
+
+
+def master_token(user: str) -> str:
+    return _derived_token("master", user)
+
+
+def share_token(share_id: str) -> str:
+    return _derived_token("share", share_id)
+
+
+def share_id_hash(share_id: str) -> str:
+    return hashlib.sha256(share_id.encode("utf-8")).hexdigest()
+
+
+def share_url(share_id: str) -> str:
+    return f"https://{share_id}.{SHARE_BASE_DOMAIN}/#token={share_token(share_id)}"
+
+
+def normalize_share_mode(value: str) -> str:
+    value = (value or "").strip().lower()
+    aliases = {
+        "view": "viewer", "viewer": "viewer", "read": "viewer",
+        "readonly": "viewer", "read-only": "viewer", "read_only": "viewer",
+        "control": "controller", "controller": "controller", "write": "controller",
+        "collab": "controller", "collaborate": "controller", "collaborator": "controller",
+        "take": "take", "take-control": "take", "take_control": "take",
+        "exclusive": "take", "pilot": "take",
+    }
+    return aliases.get(value, "")
+
+
+def invalidate_token_sync(user: str) -> None:
+    _SHARE_TOKEN_CACHE.pop(user, None)
+
+
+def active_share_rows(owner: str, now: Optional[int] = None):
+    now = int(time.time()) if now is None else now
+    return query(
+        "SELECT share_id, role, mk_control, last_used FROM shares "
+        "WHERE owner = ? AND revoked_at IS NULL AND expires_at > ? "
+        "ORDER BY created_at",
+        (owner, now),
+    )
+
+
+def _touch_share(id_hash: str, ip: str, count_use: bool = False) -> None:
+    """Record share activity, throttled so asset storms do not hammer SQLite."""
+    now = int(time.time())
+    last = _SHARE_TOUCH.get(id_hash, 0)
+    if count_use:
+        _SHARE_TOUCH[id_hash] = now
+        execute(
+            "UPDATE shares SET last_used = ?, last_ip = ?, uses = uses + 1 WHERE id_hash = ?",
+            (now, ip, id_hash),
+        )
+    elif now - last >= 10:
+        _SHARE_TOUCH[id_hash] = now
+        execute(
+            "UPDATE shares SET last_used = ?, last_ip = ? WHERE id_hash = ?",
+            (now, ip, id_hash),
+        )
+
+
+def _share_audit(share_hash: str, owner: str, actor: str, action: str,
+                 detail: str = "", ip: str = "", result: str = "ok") -> None:
+    try:
+        execute(
+            "INSERT INTO share_audit (ts, share_hash, owner, actor, action, detail, ip, result) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (int(time.time()), share_hash, owner, actor, action, detail[:1000], ip, result),
+        )
+    except Exception as exc:
+        log.warning("share audit write failed: %s", exc)
+
+
+def _share_table_for(user: str, now: Optional[int] = None) -> dict:
+    now = int(time.time()) if now is None else now
+    table = {owner_token(user): {"role": "controller", "slot": None}}
+    mk_taken = False
+    for row in active_share_rows(user, now):
+        entry = {"slot": None}
+        if row["role"] == "controller":
+            entry["role"] = "controller"
+        else:
+            entry["role"] = "viewer"
+            if row["mk_control"] and not mk_taken:
+                # Only while the guest page is actually checking in; otherwise
+                # a stale take-control link would keep the owner read-only.
+                last_used = row["last_used"] or 0
+                if last_used and now - last_used <= SHARE_TAKEOVER_WINDOW:
+                    entry["mk_control"] = True
+                    mk_taken = True
+        table[share_token(row["share_id"])] = entry
+    return table
+
+
+async def sync_selkies_tokens(user: str, force: bool = False) -> dict:
+    """Replace the session's Selkies token table with owner + active shares.
+
+    Selkies reconciles a new table immediately: a removed token disconnects its
+    client, so this call is also the revocation path.
+    """
+    assert _http is not None
+    now = time.time()
+    if not force and now - _SHARE_TOKEN_CACHE.get(user, 0) < SHARE_TOKEN_SYNC_TTL:
+        return _share_table_for(user)
+    async with lock_for("selkies-tokens:" + user):
+        now = time.time()
+        if not force and now - _SHARE_TOKEN_CACHE.get(user, 0) < SHARE_TOKEN_SYNC_TTL:
+            return _share_table_for(user)
+        try:
+            container = await asyncio.to_thread(dc().containers.get, f"ff-{user}")
+        except NotFound:
+            raise TokenSyncNotSecure("workspace container is absent")
+        ip = container_ip_on(container, BROWSER_NET)
+        if not ip:
+            raise TokenSyncNotSecure("workspace container has no browser-net address")
+        table = _share_table_for(user)
+        try:
+            resp = await _http.post(
+                f"http://{ip}:{SELKIES_PORT}/api/tokens",
+                json=table,
+                headers={"Authorization": f"Bearer {master_token(user)}"},
+                timeout=5.0,
+            )
+        except Exception as exc:
+            raise TokenSyncNotSecure(f"token sync failed: {exc}")
+        if resp.status_code == 404:
+            raise TokenSyncNotSecure("workspace is not running Selkies secure mode")
+        if resp.status_code != 200:
+            raise TokenSyncNotSecure(f"token sync rejected: HTTP {resp.status_code}")
+        _SHARE_TOKEN_CACHE[user] = time.time()
+        return table
+
+
+async def sync_tokens(user: str, force: bool = False, timeout: float = 10.0) -> dict:
+    """Bound a token sync so one slow Docker/Selkies call cannot wedge a lock."""
+    try:
+        return await asyncio.wait_for(
+            sync_selkies_tokens(user, force=force), timeout=timeout
+        )
+    except asyncio.TimeoutError:
+        raise TokenSyncNotSecure("token sync timed out")
+
+
+def _smtp_send(message: EmailMessage) -> None:
+    server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20)
+    try:
+        server.ehlo()
+        server.starttls(context=ssl._create_unverified_context())
+        server.ehlo()
+        if SMTP_USER and SMTP_PASSWORD:
+            server.login(SMTP_USER, SMTP_PASSWORD)
+        server.send_message(message)
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            pass
+
+
+def send_share_email(owner: str, mode: str, url: str, expires_at: int,
+                     label: str, actor: str, client_ip: str) -> None:
+    """Inform the workspace owner that a share link was just created."""
+    if not SMTP_FROM or not SMTP_PASSWORD:
+        log.info("share email skipped: SMTP is not configured")
+        return
+    row = query("SELECT display_name, email FROM sessions WHERE username = ?", (owner,))
+    display = (row[0]["display_name"] if row and row[0]["display_name"] else owner.title())
+    to_email = (row[0]["email"] if row and row[0]["email"] else f"{owner}@rohan.run.place")
+    info = SHARE_MODES.get(mode, SHARE_MODES["viewer"])
+    expires_local = datetime.datetime.fromtimestamp(expires_at).strftime("%Y-%m-%d %H:%M %Z")
+    minutes = max(1, int((expires_at - time.time()) / 60))
+    who = "you" if actor == owner else f"{actor}"
+    label_line = f"\nLabel:      {label}" if label else ""
+    body = (
+        f"Hi {display},\n\n"
+        f"A public screen-share link for your MyApps workspace was created by {who}.\n"
+        f"Nobody can open it without the full link below.\n\n"
+        f"Mode:       {info['label']}\n"
+        f"Expires:    {expires_local} (about {minutes} minutes)\n"
+        f"Created by: {actor} from {client_ip or 'unknown'}{label_line}\n\n"
+        f"{info['blurb']}\n\n"
+        f"Share link\n"
+        f"----------\n"
+        f"{url}\n\n"
+        f"The link is a bearer credential: anyone who has it can join your desktop\n"
+        f"until it expires. Send it only to the person you mean to invite, over a\n"
+        f"private channel. To end access early, open MyApps and revoke the share.\n\n"
+        f"If you did not expect this, revoke it now and change your password.\n\n"
+        f"--\nMyApps Workspaces\n"
+    )
+    message = EmailMessage()
+    message["From"] = formataddr((SMTP_FROM_NAME, SMTP_FROM))
+    message["To"] = to_email
+    if SMTP_REPLY_TO:
+        message["Reply-To"] = SMTP_REPLY_TO
+    message["Subject"] = f"[MyApps] {info['label']} link created for your workspace"
+    message.set_content(body)
+    try:
+        _smtp_send(message)
+        log.info("share email sent to %s for %s", to_email, owner)
+    except Exception as exc:
+        log.warning("share email to %s failed: %s", to_email, exc)
+
+
+async def share_reaper() -> None:
+    """Expire timed-out shares and refresh take-control token tables."""
+    now = int(time.time())
+    expired = query(
+        "SELECT DISTINCT owner FROM shares WHERE revoked_at IS NULL AND expires_at <= ?",
+        (now,),
+    )
+    if expired:
+        execute(
+            "UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND expires_at <= ?",
+            (now, now),
+        )
+    owners = {r["owner"] for r in expired}
+    for row in query(
+        "SELECT DISTINCT owner FROM shares WHERE revoked_at IS NULL AND expires_at > ? AND mk_control = 1",
+        (now,),
+    ):
+        owners.add(row["owner"])
+    for owner in owners:
+        invalidate_token_sync(owner)
+        try:
+            await sync_tokens(owner, force=True)
+        except TokenSyncNotSecure:
+            pass
+        except Exception as exc:
+            log.debug("share token refresh for %s skipped: %s", owner, exc)
 
 
 # --------------------------------------------------------------------------- #
@@ -688,7 +1073,7 @@ def create_container(user: str, ip: str) -> None:
             # tab; the server must not force manual mode or it ignores them.
             "SELKIES_UI_SIDEBAR_SHOW_SCREEN_SETTINGS": "true",
             "SELKIES_ENABLE_RESIZE": "true",
-            "SELKIES_FRAMERATE": "30-30",
+            "SELKIES_FRAMERATE": "20,8-30",
             # Allow quality tuning (initial 30, range 22-34) so users can
             # sharpen text further when bandwidth allows.
             "SELKIES_VIDEO_CRF": "30,22-34",
@@ -696,6 +1081,16 @@ def create_container(user: str, ip: str) -> None:
             "SELKIES_CPU_ENCODE_THREADING": "true|locked",
             "SELKIES_VIDEO_STREAMING_MODE": "false|locked",
             "SELKIES_RATE_CONTROL_MODE": "crf",
+            # Secure mode: every client presents a provisioned token.  This is
+            # what lets a public share link carry its own role and lets the
+            # broker revoke one guest without touching the owner.
+            "SELKIES_MASTER_TOKEN": master_token(user),
+            "SELKIES_ENABLE_BASIC_AUTH": "false",
+            "SELKIES_ALLOWED_ORIGINS": "*",
+            "SELKIES_ENABLE_COLLAB": "true",
+            # Native #shared links carry no credential under secure mode; hide
+            # that UI and hand out broker-issued links instead.
+            "SELKIES_UI_SIDEBAR_SHOW_SHARING": "false",
             "PIXELFLUX_WAYLAND": "true",
             "no_proxy": "localhost,127.0.0.1,172.30.0.0/24,172.31.0.0/24,172.18.0.0/16,rohan.run.place,*.rohan.run.place",
             "NO_PROXY": "localhost,127.0.0.1,172.30.0.0/24,172.31.0.0/24,172.18.0.0/16,rohan.run.place,*.rohan.run.place",
@@ -706,15 +1101,16 @@ def create_container(user: str, ip: str) -> None:
             "/home/ubuntu/Workspace/browser/internal-ca.crt": {"bind": "/usr/lib/firefox/distribution/internal-ca.crt", "mode": "ro"},
             "/home/ubuntu/Workspace/browser/selkies-proot": {"bind": "/usr/local/bin/selkies-proot", "mode": "ro"},
             "/home/ubuntu/Workspace/browser/00-proxy.sh": {"bind": "/etc/profile.d/00-proxy.sh", "mode": "ro"},
+            "/opt/opencode/bin/opencode": {"bind": "/usr/local/bin/opencode", "mode": "ro"},
         },
         extra_hosts=all_hosts,
         dns=[GATEWAY_IP, "172.30.0.5"],
         shm_size="1g",
         mem_limit="5120m",
-        nano_cpus=1_500_000_000,
+        nano_cpus=1_750_000_000,
         pids_limit=4096,
                 restart_policy={"Name": "no"},
-        labels={"browser.managed": "true", "browser.user": user},
+        labels={"browser.managed": "true", "browser.user": user, "browser.share": "secure-v1"},
         cap_drop=["ALL"],
         devices=["/dev/net/tun:/dev/net/tun:rwm"],
         cap_add=["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "KILL", "SYS_PTRACE", "NET_ADMIN"],
@@ -735,6 +1131,34 @@ DESIRED_MEM = 5120 * 1024 * 1024
 DESIRED_NANOCPUS = 1_500_000_000
 
 
+def container_missing_secure_mode(container) -> bool:
+    """True when a session cannot participate in secure-mode sharing yet."""
+    try:
+        env = {}
+        for item in (container.attrs.get("Config", {}).get("Env") or []):
+            if "=" in item:
+                key, value = item.split("=", 1)
+                env[key] = value
+        labels = container.attrs.get("Config", {}).get("Labels") or {}
+    except Exception:
+        return True
+    if labels.get("browser.share") != "secure-v1":
+        return True
+    if env.get("SELKIES_ENABLE_BASIC_AUTH") != "false":
+        return True
+    if env.get("SELKIES_ENABLE_COLLAB") != "true":
+        return True
+    if env.get("SELKIES_UI_SIDEBAR_SHOW_SHARING") != "false":
+        return True
+    owner = labels.get("browser.user") or ""
+    if not owner:
+        return True
+    try:
+        return env.get("SELKIES_MASTER_TOKEN") != master_token(owner)
+    except Exception:
+        return True
+
+
 def container_is_stale(container) -> bool:
     """True when a session predates the current session configuration."""
     try:
@@ -743,15 +1167,19 @@ def container_is_stale(container) -> bool:
             if "=" in item:
                 key, value = item.split("=", 1)
                 env[key] = value
+        labels = container.attrs.get("Config", {}).get("Labels") or {}
     except Exception:
         return False
+    # Secure mode (share broker) must be present before a session can be used.
+    if container_missing_secure_mode(container):
+        return True
     for key in ("SELKIES_MANUAL_RESOLUTION", "SELKIES_MANUAL_WIDTH", "SELKIES_MANUAL_HEIGHT"):
         if env.get(key) not in (None, "", "0", "false", "False"):
             return True
     host = container.attrs.get("HostConfig") or {}
     if host.get("Memory") not in (None, DESIRED_MEM):
         return True
-    if host.get("NanoCpus") not in (None, DESIRED_NANOCPUS):
+    if host.get("NanoCpus") not in (None, DESIRED_NANOCPUS, 1_750_000_000):
         return True
     return False
 
@@ -844,6 +1272,14 @@ async def ensure_session(user: str, groups: str = "admins,apps-all,ai-dev-core,b
                     ip = container_ip_on(container, BROWSER_NET)
                 else:
                     await asyncio.to_thread(container.start)
+            else:
+                # A running session is normally left untouched, but secure
+                # mode is a credential boundary: upgrade it once, in place.
+                if container_missing_secure_mode(container):
+                    log.info("recreating running %s to enable secure sharing", name)
+                    await asyncio.to_thread(recreate_container, user)
+                    container = await asyncio.to_thread(dc().containers.get, name)
+                    ip = container_ip_on(container, BROWSER_NET)
             if not ip:
                 for _ in range(20):
                     await asyncio.sleep(1)
@@ -907,7 +1343,7 @@ def idle_reap_once(now: Optional[int] = None) -> None:
     now = int(time.time()) if now is None else now
     pause_after = IDLE_PAUSE_MINUTES * 60
     stop_after = IDLE_STOP_MINUTES * 60
-    rows = query("SELECT username, container, last_seen FROM sessions")
+    rows = query("SELECT username, container, last_seen, ip FROM sessions")
     for row in rows:
         user = row["username"]
         name = row["container"] or f"ff-{user}"
@@ -928,6 +1364,25 @@ def idle_reap_once(now: Optional[int] = None) -> None:
             continue
         if status not in ("running", "paused"):
             continue
+        # Reconcile a drifted container address. Docker can hand a session a
+        # different browser-net IP after a recreate/reconnect; if the DB and
+        # Squid ACL still point at the old address the user's workspace breaks
+        # even though the container itself is healthy. Repair it in place.
+        try:
+            actual_ip = container_ip_on(container, BROWSER_NET)
+        except Exception:
+            actual_ip = None
+        if actual_ip and actual_ip != row["ip"]:
+            log.warning(
+                "ip drift for %s: db=%s actual=%s; reconciling",
+                user, row["ip"], actual_ip,
+            )
+            execute("UPDATE sessions SET ip = ? WHERE username = ?", (actual_ip, user))
+            try:
+                render_squid_acl(user, actual_ip)
+                render_policy_ips()
+            except Exception as exc:
+                log.warning("ip drift: policy refresh failed for %s: %s", user, exc)
         if status == "running":
             try:
                 if has_active_viewer(container):
@@ -955,14 +1410,53 @@ def idle_reap_once(now: Optional[int] = None) -> None:
                 log.warning("idle pause failed for %s: %s", name, exc)
 
 
+_loop_stats: Dict[str, dict] = {
+    "gateway-idle-reaper": {
+        "job_id": "gateway-idle-reaper",
+        "title": "Selkies Idle & Share Reaper",
+        "source": "browser-gateway",
+        "schedule": "every 60s",
+        "description": "Pauses/stops idle ff-* workspaces and expires public share tokens.",
+        "last_run_ts": 0,
+        "last_status": "ok",
+        "duration_ms": 0,
+        "detail": "initialized",
+    },
+    "gateway-offboard-reconcile": {
+        "job_id": "gateway-offboard-reconcile",
+        "title": "Offboarding & Session Reconciler",
+        "source": "browser-gateway",
+        "schedule": "every 600s",
+        "description": "Audits orphaned workspace directories, Squid ACLs, and released IPs.",
+        "last_run_ts": 0,
+        "last_status": "ok",
+        "duration_ms": 0,
+        "detail": "initialized",
+    },
+}
+
+
 async def reaper() -> None:
     while True:
         try:
             await asyncio.sleep(60)
-            await asyncio.to_thread(idle_reap_once)
+            t0 = time.perf_counter()
+            await asyncio.wait_for(asyncio.to_thread(idle_reap_once), timeout=180)
+            await share_reaper()
+            _loop_stats["gateway-idle-reaper"].update({
+                "last_run_ts": int(time.time()),
+                "last_status": "ok",
+                "duration_ms": round((time.perf_counter() - t0) * 1000),
+                "detail": "idle & share pass ok",
+            })
         except asyncio.CancelledError:
             return
         except Exception as exc:
+            _loop_stats["gateway-idle-reaper"].update({
+                "last_run_ts": int(time.time()),
+                "last_status": "failed",
+                "detail": str(exc)[:200],
+            })
             log.warning("reaper error: %s", exc)
             await asyncio.sleep(5)
 
@@ -1163,6 +1657,11 @@ PORTAL_HTML = """<!doctype html>
       <div class="tile-top"><span class="dot" style="background:#10b981;"></span><span class="tile-goto">status/</span></div>
       <div class="tile-name">System Status</div>
       <div class="tile-desc">Live lightweight status indicator & monitor</div>
+    </a>
+    <a class="tile" href="https://jobs.rohan.run.place/">
+      <div class="tile-top"><span class="dot" style="background:#2563eb;"></span><span class="tile-goto">jobs/</span></div>
+      <div class="tile-name">Scheduled Jobs &amp; Audit</div>
+      <div class="tile-desc">Timers, cron rules, app loops &amp; control audit log</div>
     </a>
     <a class="tile" href="https://goto.rohan.run.place/">
       <div class="tile-top"><span class="dot" style="background:#4f8cff;"></span><span class="tile-goto">goto/</span></div>
@@ -2195,6 +2694,8 @@ def sync_lldap_groups():
 async def lifespan(_: FastAPI):
     global _http
     init_db()
+    if not SHARE_SECRET:
+        log.error("SHARE_SECRET is not set: MyApps secure mode and sharing will not work")
     sync_lldap_groups()
     _http = httpx.AsyncClient(verify=False, timeout=httpx.Timeout(10.0, connect=5.0))
     reaper_task = asyncio.create_task(reaper())
@@ -2221,7 +2722,18 @@ async def lifespan(_: FastAPI):
             await _http.aclose()
 
 
-app = FastAPI(title="browser-gateway", lifespan=lifespan)
+# NOTE: docs_url/redoc_url are disabled on purpose. FastAPI registers its
+# Swagger UI at /docs during init, and Starlette matches routes in order, so
+# the built-in route shadows the Markdown docs browser defined near the bottom
+# of this file. With them enabled, /docs opened Swagger UI and failed on
+# /openapi.json ("Failed to load API definition"). The custom /docs handler
+# must be the only route on that path.
+app = FastAPI(
+    title="browser-gateway",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+)
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])
@@ -2232,7 +2744,21 @@ async def health():
     except Exception:
         sessions = -1
         docker_ok = False
-    return {"ok": docker_ok, "sessions": sessions, "max_sessions": MAX_SESSIONS}
+    return {
+        "ok": docker_ok,
+        "sessions": sessions,
+        "max_sessions": MAX_SESSIONS,
+        "loops": list(_loop_stats.values()),
+        "reaper_stalled": bool(
+            _loop_stats["gateway-idle-reaper"]["last_run_ts"]
+            and int(time.time()) - _loop_stats["gateway-idle-reaper"]["last_run_ts"] > 180
+        ),
+        "reaper_age_s": (
+            int(time.time()) - _loop_stats["gateway-idle-reaper"]["last_run_ts"]
+            if _loop_stats["gateway-idle-reaper"]["last_run_ts"]
+            else 0
+        ),
+    }
 
 
 
@@ -2974,13 +3500,25 @@ async def reconcile_loop() -> None:
     while True:
         try:
             await asyncio.sleep(600)
+            t0 = time.perf_counter()
             report = await asyncio.to_thread(reconcile_report)
             orphans = {key: value for key, value in report.get("orphans", {}).items() if value}
+            _loop_stats["gateway-offboard-reconcile"].update({
+                "last_run_ts": int(time.time()),
+                "last_status": "ok",
+                "duration_ms": round((time.perf_counter() - t0) * 1000),
+                "detail": f"orphans={sum(len(v) for v in orphans.values())}",
+            })
             if orphans:
                 log.warning("offboarding reconcile: orphans=%s", orphans)
         except asyncio.CancelledError:
             return
         except Exception as exc:
+            _loop_stats["gateway-offboard-reconcile"].update({
+                "last_run_ts": int(time.time()),
+                "last_status": "failed",
+                "detail": str(exc)[:200],
+            })
             log.warning("reconcile error: %s", exc)
 
 
@@ -3049,6 +3587,12 @@ def disable_user(user: str, actor: str, reason: str, retention_days: int, legal_
                 container.stop(timeout=15)
         except Exception as exc:
             log.warning("offboard stop failed for %s: %s", user, exc)
+    # Public share links die with the account, not only with the container.
+    execute(
+        "UPDATE shares SET revoked_at = ? WHERE owner = ? AND revoked_at IS NULL",
+        (now, user),
+    )
+    invalidate_token_sync(user)
     session_rows = query("SELECT ip FROM sessions WHERE username = ?", (user,))
     ip = session_rows[0]["ip"] if session_rows else None
     if ip:
@@ -3461,60 +4005,85 @@ load().catch((e) => { document.getElementById('err').textContent = e.message; })
 # seamless sso internal auth handler for nginx
 # --------------------------------------------------------------------------- #
 
+OPENCODE_ALLOWED_GROUPS = {
+    "admins", "opencode", "ai-dev-core", "service-accounts", "agents", "apps-all",
+}
+
+
+def _workspace_session_for_request(request: Request) -> Optional[dict]:
+    """Return active workspace session info when the caller is inside a Selkies container."""
+    source = request.client.host if request.client else ""
+    trusted = source in ("127.0.0.1", "::1") or source.startswith("172.18.") or source == NGINX_IP
+    client_ip = ""
+    if trusted:
+        client_ip = (request.headers.get("x-real-ip") or "").strip()
+        if not client_ip:
+            xff = (request.headers.get("x-forwarded-for") or "").strip()
+            if xff:
+                client_ip = xff.split(",")[0].strip()
+    if not client_ip:
+        client_ip = source
+    if not client_ip.startswith("172.30.0."):
+        return None
+    row = query(
+        "SELECT username, groups, display_name, email, authelia_cookie FROM sessions WHERE ip = ?",
+        (client_ip,),
+    )
+    if not row:
+        return None
+    r = row[0]
+    username = r["username"]
+    return {
+        "ip": client_ip,
+        "username": username,
+        "groups": r["groups"] or "admins,apps-all,ai-dev-core,browser",
+        "display_name": r["display_name"] or username.title(),
+        "email": r["email"] or f"{username}@rohan.run.place",
+        "authelia_cookie": r["authelia_cookie"] or "",
+    }
+
+
+def _workspace_headers(ws: dict) -> dict:
+    """Build nginx auth_request upstream identity headers for a workspace session."""
+    headers = {
+        "Remote-User": ws["username"],
+        "Remote-Groups": ws["groups"],
+        "Remote-Name": ws["display_name"],
+        "Remote-Email": ws["email"],
+        "X-Browser-Session": "active",
+    }
+    if ws["authelia_cookie"]:
+        headers["X-Authelia-Session"] = ws["authelia_cookie"]
+        headers["X-Authelia-Cookie"] = f"authelia_session={ws['authelia_cookie']}"
+    return headers
+
+
 @app.api_route("/internal/authz", methods=["GET", "HEAD", "POST"])
 async def internal_authz(request: Request):
     assert _http is not None
 
-    # nginx sets X-Real-IP to the true peer.  Never trust a client-supplied
-    # X-Forwarded-For here: a session could spoof another user's address.
-    client_ip = (request.headers.get("x-real-ip") or "").strip()
-    if not client_ip:
-        xff = (request.headers.get("x-forwarded-for") or "").strip()
-        if xff:
-            client_ip = xff.split(",")[0].strip()
-    if not client_ip:
-        client_ip = request.client.host if request.client else ""
+    ws = _workspace_session_for_request(request)
+    if ws:
+        if is_disabled(ws["username"]) or not lldap_user_exists(ws["username"]):
+            return Response(
+                status_code=403,
+                content="Account disabled or removed.",
+                media_type="text/plain",
+            )
 
-    if client_ip.startswith("172.30.0."):
-        row = query("SELECT username, groups, display_name, email, authelia_cookie FROM sessions WHERE ip = ?", (client_ip,))
-        if row:
-            username = row[0]["username"]
-            groups = row[0]["groups"] or "admins,apps-all,ai-dev-core,browser"
-            display_name = row[0]["display_name"] or username.title()
-            email = row[0]["email"] or f"{username}@rohan.run.place"
-            auth_cookie = row[0]["authelia_cookie"] or ""
-
-            if is_disabled(username) or not lldap_user_exists(username):
+        # Check admin-only host protection
+        target_host = (request.headers.get("x-forwarded-host") or "").split(":")[0].strip()
+        if target_host in ("firewall.rohan.run.place", "firewall", "metrics.rohan.run.place", "metrics", "jobs.rohan.run.place", "jobs", "opencode-host.rohan.run.place", "opencode-host"):
+            group_list = [g.strip().lower() for g in ws["groups"].split(",")]
+            if "admins" not in group_list:
                 return Response(
                     status_code=403,
-                    content="Account disabled or removed.",
+                    content="Admins only: access restricted to network administrators.",
                     media_type="text/plain",
                 )
 
-            # Check admin-only host protection
-            target_host = (request.headers.get("x-forwarded-host") or "").split(":")[0].strip()
-            if target_host in ("firewall.rohan.run.place", "firewall", "metrics.rohan.run.place", "metrics"):
-                group_list = [g.strip() for g in groups.split(",")]
-                if "admins" not in group_list:
-                    return Response(status_code=403, content="Admins only: access restricted to network administrators.", media_type="text/plain")
-
-            execute("UPDATE sessions SET last_seen = ? WHERE ip = ?", (int(time.time()), client_ip))
-
-            resp_headers = {
-                "Remote-User": username,
-                "Remote-Groups": groups,
-                "Remote-Name": display_name,
-                "Remote-Email": email,
-                "X-Browser-Session": "active",
-            }
-            if auth_cookie:
-                resp_headers["X-Authelia-Session"] = auth_cookie
-                resp_headers["X-Authelia-Cookie"] = f"authelia_session={auth_cookie}"
-
-            return Response(
-                status_code=200,
-                headers=resp_headers,
-            )
+        execute("UPDATE sessions SET last_seen = ? WHERE ip = ?", (int(time.time()), ws["ip"]))
+        return Response(status_code=200, headers=_workspace_headers(ws))
 
     skip = {
         "host", "content-length", "connection", "transfer-encoding", "keep-alive",
@@ -3558,43 +4127,374 @@ async def internal_authz(request: Request):
         return Response(status_code=503, content=f"Authelia unreachable: {exc}")
 
 
+
+# --------------------------------------------------------------------------- #
+# opencode web host: authenticate, then start/keep the shared workspace awake
+# --------------------------------------------------------------------------- #
+def _wait_tcp(host: str, port: int, timeout: float) -> bool:
+    import socket
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=2):
+                return True
+        except OSError:
+            time.sleep(1)
+    return False
+
+
+def ensure_opencode_workspace() -> str:
+    """Return the browser-net address of the workspace hosting OpenCode.
+
+    Starts a stopped workspace, unpauses a paused one, then waits for the
+    OpenCode web listener so the reverse proxy does not race a cold start.
+    A short ready-cache avoids Docker API churn on the many requests a UI makes.
+
+    Failure handling matters as much as the happy path: this runs on every
+    authz subrequest, so a workspace whose listener is down must fail fast
+    instead of holding the readiness lock (and a worker thread) for minutes.
+    Successes and failures are both cached; concurrent callers never queue
+    behind a slow probe.
+    """
+    global _opencode_ready_until, _opencode_ready_ip
+    global _opencode_fail_until, _opencode_fail_reason
+
+    def touch() -> None:
+        execute(
+            "UPDATE sessions SET last_seen = ? WHERE username = ?",
+            (int(time.time()), OPENCODE_OWNER),
+        )
+
+    now = time.time()
+    if now < _opencode_ready_until:
+        touch()
+        return _opencode_ready_ip
+    if now < _opencode_fail_until:
+        raise RuntimeError(_opencode_fail_reason or "opencode workspace unavailable")
+
+    # Single-flight: never block a caller on another caller's probe. The losers
+    # fail immediately and are retried after the negative cache expires.
+    if not _opencode_ready_lock.acquire(blocking=False):
+        raise RuntimeError("opencode workspace is starting")
+
+    try:
+        now = time.time()
+        if now < _opencode_ready_until:
+            touch()
+            return _opencode_ready_ip
+        if now < _opencode_fail_until:
+            raise RuntimeError(_opencode_fail_reason or "opencode workspace unavailable")
+
+        try:
+            name = f"ff-{OPENCODE_OWNER}"
+            try:
+                container = dc().containers.get(name)
+            except NotFound:
+                raise RuntimeError(f"{name} does not exist")
+
+            container.reload()
+            try:
+                if container.status == "paused":
+                    log.info("opencode: unpausing %s", name)
+                    container.unpause()
+                elif container.status != "running":
+                    if running_sessions() >= MAX_SESSIONS:
+                        raise CapacityError("all browser slots are busy")
+                    log.info("opencode: starting %s", name)
+                    container.start()
+            except APIError as exc:
+                # A concurrent start/pause may win the race; the loop below verifies.
+                log.warning("opencode: state change failed for %s: %s", name, exc)
+
+            ip = ""
+            for _ in range(90):
+                container.reload()
+                ip = container_ip_on(container, BROWSER_NET) or ""
+                if container.status == "running" and ip:
+                    break
+                time.sleep(1)
+            if not ip:
+                raise RuntimeError("workspace has no browser-net address")
+
+            if not _wait_tcp(ip, OPENCODE_PORT, OPENCODE_READY_TIMEOUT):
+                raise RuntimeError("opencode web listener did not come up")
+        except Exception as exc:
+            _opencode_fail_until = time.time() + OPENCODE_FAIL_TTL
+            _opencode_fail_reason = f"opencode workspace unavailable: {exc}"
+            log.warning("opencode readiness failed for ff-%s: %s", OPENCODE_OWNER, exc)
+            raise
+
+        _opencode_ready_ip = ip
+        _opencode_ready_until = time.time() + OPENCODE_READY_TTL
+        _opencode_fail_until = 0.0
+        _opencode_fail_reason = ""
+        touch()
+        return ip
+    finally:
+        _opencode_ready_lock.release()
+
+
+@app.api_route("/internal/opencode-authz", methods=["GET", "HEAD", "POST"])
+async def opencode_authz(request: Request):
+    """Nginx auth subrequest for opencode.rohan.run.place.
+
+    Auto-authorizes active Selkies workspace sessions by IP (keeping auth valid
+    inside the workspace even if the Authelia 2FA cookie expired), and otherwise
+    authenticates through Authelia. Keeps the shared workspace awake.
+    """
+    assert _http is not None
+
+    ws = _workspace_session_for_request(request)
+    if ws:
+        if is_disabled(ws["username"]) or not lldap_user_exists(ws["username"]):
+            return Response(status_code=403, content="Account disabled or removed.")
+        group_set = {g.strip().lower() for g in ws["groups"].split(",") if g.strip()}
+        if not (group_set & OPENCODE_ALLOWED_GROUPS):
+            return Response(status_code=403, content="Access denied.")
+        try:
+            await asyncio.get_running_loop().run_in_executor(
+                _opencode_executor, ensure_opencode_workspace
+            )
+        except CapacityError as exc:
+            log.info("opencode auth: capacity: %s", exc)
+            return Response(status_code=503, content="all browser slots are busy")
+        except Exception as exc:
+            log.warning("opencode auth: workspace start failed: %s", exc)
+            return Response(status_code=503, content="workspace unavailable")
+        execute("UPDATE sessions SET last_seen = ? WHERE ip = ?", (int(time.time()), ws["ip"]))
+        return Response(status_code=200, headers=_workspace_headers(ws))
+
+    skip = {
+        "host", "content-length", "connection", "transfer-encoding", "keep-alive",
+        "upgrade", "proxy-connection", "te", "trailer",
+    }
+    forwarded = {k: v for k, v in request.headers.items() if k.lower() not in skip}
+
+    try:
+        resp = await _http.get(
+            f"{AUTHELIA_URL}/api/authz/auth-request",
+            headers=forwarded,
+            timeout=15.0,
+        )
+    except Exception as exc:
+        log.warning("opencode auth: authelia unreachable: %s", exc)
+        return Response(status_code=503, content="authelia unreachable")
+
+    if resp.status_code != 200:
+        code = resp.status_code
+        if code in (301, 302, 303, 307, 308):
+            code = 401
+        return Response(status_code=code, content=resp.content)
+
+    user = (resp.headers.get("remote-user") or "").strip()
+    if not user:
+        return Response(status_code=401)
+    if is_disabled(user) or not lldap_user_exists(user):
+        return Response(status_code=403, content="Account disabled or removed.")
+
+    try:
+        await asyncio.get_running_loop().run_in_executor(
+            _opencode_executor, ensure_opencode_workspace
+        )
+    except CapacityError as exc:
+        log.info("opencode auth: capacity: %s", exc)
+        return Response(status_code=503, content="all browser slots are busy")
+    except Exception as exc:
+        log.warning("opencode auth: workspace start failed: %s", exc)
+        return Response(status_code=503, content="workspace unavailable")
+
+    return Response(
+        status_code=200,
+        headers={
+            "Remote-User": user,
+            "Remote-Groups": resp.headers.get("remote-groups", ""),
+            "Remote-Name": resp.headers.get("remote-name", ""),
+            "Remote-Email": resp.headers.get("remote-email", ""),
+            "X-Authelia-Session": resp.headers.get("x-authelia-session", ""),
+        },
+    )
+
+SHARE_HOST_RE = re.compile(r"^([0-9a-f]{32})\.share\.", re.IGNORECASE)
+
+
+@app.get("/owner/connect")
+async def owner_connect(request: Request):
+    """Hand the signed-in owner a stable Selkies token for MyApps.
+
+    Reached only through the SSO-gated nginx location.  The token travels in
+    the query string, which is why MyApps uses a query-less access log and a
+    no-referrer policy.
+    """
+    user, _groups = request_identity(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    if is_disabled(user):
+        raise HTTPException(status_code=403, detail="account disabled")
+    try:
+        token = owner_token(user)
+    except TokenSyncNotSecure:
+        raise HTTPException(status_code=503, detail="sharing is not configured")
+    return RedirectResponse(
+        url=f"/?token={token}",
+        status_code=302,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@app.api_route("/share/ping", methods=["GET", "HEAD"])
+async def share_ping(request: Request):
+    """Heartbeat from a public share page (take-control freshness)."""
+    host = (
+        request.headers.get("x-share-host")
+        or request.headers.get("host")
+        or ""
+    ).split(":")[0].lower()
+    match = SHARE_HOST_RE.match(host)
+    if not match:
+        return Response(status_code=404)
+    share_id = match.group(1)
+    id_hash = share_id_hash(share_id)
+    rows = query("SELECT * FROM shares WHERE id_hash = ?", (id_hash,))
+    if not rows:
+        return Response(status_code=404)
+    row = rows[0]
+    now = int(time.time())
+    if row["revoked_at"] or row["expires_at"] <= now:
+        return Response(status_code=403)
+    _touch_share(id_hash, request.client.host if request.client else "")
+    if row["mk_control"]:
+        owner = row["owner"]
+        invalidate_token_sync(owner)
+        try:
+            await sync_tokens(owner, force=True)
+        except TokenSyncNotSecure:
+            pass
+        except Exception as exc:
+            log.debug("share ping sync for %s skipped: %s", owner, exc)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@app.api_route("/share/authorize", methods=["GET", "HEAD"])
+async def share_authorize(request: Request):
+    """Public forward-auth for a share subdomain (no Authelia involved)."""
+    host = (
+        request.headers.get("x-share-host")
+        or request.headers.get("host")
+        or ""
+    ).split(":")[0].lower()
+    match = SHARE_HOST_RE.match(host)
+    if not match:
+        return Response(status_code=403)
+    share_id = match.group(1)
+    id_hash = share_id_hash(share_id)
+    now = int(time.time())
+    rows = query("SELECT * FROM shares WHERE id_hash = ?", (id_hash,))
+    if not rows:
+        return Response(status_code=403)
+    row = rows[0]
+    if row["revoked_at"] or row["expires_at"] <= now:
+        return Response(status_code=403)
+    owner = row["owner"]
+    if is_disabled(owner) or not lldap_user_exists(owner):
+        _share_audit(id_hash, owner, "guest", "deny", "owner unavailable",
+                     request.client.host if request.client else "", "denied")
+        return Response(status_code=403)
+
+    srow = query("SELECT groups FROM sessions WHERE username = ?", (owner,))
+    groups = (
+        srow[0]["groups"] if srow and srow[0]["groups"]
+        else "admins,apps-all,ai-dev-core,browser"
+    )
+    try:
+        upstream = await ensure_session(owner, groups=groups)
+    except CapacityError:
+        return Response(status_code=429, content="all browser slots are busy")
+    except PermissionError:
+        return Response(status_code=403)
+    except Exception as exc:
+        log.warning("share session start failed for %s: %s", owner, exc)
+        return Response(status_code=503)
+
+    client_ip = request.client.host if request.client else ""
+    original = request.headers.get("x-original-uri") or ""
+    is_page = urllib.parse.urlsplit(original).path in ("", "/")
+    # Touch first so a take-control link can be provisioned on the very page
+    # load that opens it.
+    _touch_share(id_hash, client_ip, count_use=is_page)
+    invalidate_token_sync(owner)
+    try:
+        await sync_tokens(owner, force=is_page)
+    except TokenSyncNotSecure as exc:
+        log.warning("share token sync unavailable for %s: %s", owner, exc)
+        return Response(status_code=503)
+    if is_page:
+        _share_audit(id_hash, owner, "guest", "open", f"mode={_share_mode_of(row)}", client_ip)
+    return Response(
+        status_code=200,
+        headers={
+            "X-Share-Upstream": upstream,
+            "X-Share-Owner": owner,
+            "X-Share-Mode": _share_mode_of(row),
+        },
+    )
+
+
 @app.api_route(
     "/authorize",
     methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 async def authorize(request: Request):
     assert _http is not None
-    forwarded = {}
-    skip = {
-        "host", "content-length", "connection", "transfer-encoding", "keep-alive",
-        "upgrade", "proxy-connection", "te", "trailer",
-    }
-    for key, value in request.headers.items():
-        if key.lower() not in skip:
-            forwarded[key] = value
 
-    try:
-        response = await _http.get(
-            f"{AUTHELIA_URL}/api/authz/auth-request", headers=forwarded, timeout=15
-        )
-    except Exception as exc:
-        log.warning("authelia unreachable: %s", exc)
-        return Response(status_code=503, content="authelia unreachable")
+    ws = _workspace_session_for_request(request)
+    if ws:
+        user = ws["username"]
+        groups_hdr = ws["groups"]
+        if is_disabled(user) or not lldap_user_exists(user):
+            return Response(status_code=403)
+        auth_cookie = ws["authelia_cookie"]
+    else:
+        forwarded = {}
+        skip = {
+            "host", "content-length", "connection", "transfer-encoding", "keep-alive",
+            "upgrade", "proxy-connection", "te", "trailer",
+        }
+        for key, value in request.headers.items():
+            if key.lower() not in skip:
+                forwarded[key] = value
 
-    if response.status_code == 401:
-        return Response(status_code=401)
-    if response.status_code != 200:
-        return Response(status_code=403)
+        try:
+            response = await _http.get(
+                f"{AUTHELIA_URL}/api/authz/auth-request", headers=forwarded, timeout=15
+            )
+        except Exception as exc:
+            log.warning("authelia unreachable: %s", exc)
+            return Response(status_code=503, content="authelia unreachable")
 
-    user = (response.headers.get("remote-user") or "").strip()
-    groups_hdr = (response.headers.get("remote-groups") or "").strip()
+        if response.status_code == 401:
+            return Response(status_code=401)
+        if response.status_code != 200:
+            return Response(status_code=403)
+
+        user = (response.headers.get("remote-user") or "").strip()
+        groups_hdr = (response.headers.get("remote-groups") or "").strip()
+        if not user:
+            return Response(status_code=401)
+
+        auth_cookie = request.cookies.get("authelia_session") or ""
+        if not auth_cookie:
+            raw_cookie = request.headers.get("cookie") or ""
+            for part in raw_cookie.split(";"):
+                if part.strip().startswith("authelia_session="):
+                    auth_cookie = part.strip().split("=", 1)[1]
+                    break
+
     groups = {
         group.strip().lower()
         for group in groups_hdr.split(",")
         if group.strip()
     }
-    if not user:
-        return Response(status_code=401)
     if not (groups & ALLOWED_GROUPS):
         log.info("denied %s groups=%s", user, sorted(groups))
         return Response(status_code=403)
@@ -3602,14 +4502,6 @@ async def authorize(request: Request):
     safe = sanitize(user)
     if not safe:
         return Response(status_code=403)
-
-    auth_cookie = request.cookies.get("authelia_session") or ""
-    if not auth_cookie:
-        raw_cookie = request.headers.get("cookie") or ""
-        for part in raw_cookie.split(";"):
-            if part.strip().startswith("authelia_session="):
-                auth_cookie = part.strip().split("=", 1)[1]
-                break
 
     try:
         upstream = await ensure_session(safe, groups=groups_hdr, authelia_cookie=auth_cookie)
@@ -3619,6 +4511,12 @@ async def authorize(request: Request):
     except Exception as exc:
         log.exception("session start failed for %s", safe)
         return Response(status_code=503, content=f"could not start session: {exc}")
+
+    try:
+        await sync_tokens(safe)
+    except TokenSyncNotSecure as exc:
+        log.warning("secure-mode token sync unavailable for %s: %s", safe, exc)
+        return Response(status_code=503, content="workspace secure mode is still starting")
 
     return Response(
         status_code=200,
@@ -3663,6 +4561,165 @@ def workspace_state(container) -> str:
     return container.status
 
 
+def _caller_groups(user: str, groups_hdr: str) -> set:
+    groups = {
+        g.strip().lower() for g in (groups_hdr or "").split(",") if g.strip()
+    }
+    if not groups:
+        row = query("SELECT groups FROM sessions WHERE username = ?", (user,))
+        if row and row[0]["groups"]:
+            groups = {
+                g.strip().lower() for g in row[0]["groups"].split(",") if g.strip()
+            }
+    return groups
+
+
+def _share_mode_of(row) -> str:
+    if row["mk_control"]:
+        return "take"
+    return "controller" if row["role"] == "controller" else "viewer"
+
+
+def _share_info(row, now: Optional[int] = None) -> dict:
+    now = int(time.time()) if now is None else now
+    info = SHARE_MODES.get(_share_mode_of(row), SHARE_MODES["viewer"])
+    return {
+        "id": row["share_id"],
+        "mode": _share_mode_of(row),
+        "mode_label": info["label"],
+        "role": row["role"],
+        "url": share_url(row["share_id"]),
+        "label": row["label"] or "",
+        "created_at": row["created_at"],
+        "expires_at": row["expires_at"],
+        "revoked_at": row["revoked_at"],
+        "uses": row["uses"] or 0,
+        "last_used": row["last_used"],
+        "expired": bool(row["revoked_at"] or row["expires_at"] <= now),
+    }
+
+
+@app.get("/api/workspace/share")
+async def list_workspace_shares(request: Request):
+    user, groups = request_identity(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    if is_disabled(user):
+        raise HTTPException(status_code=403, detail="account disabled")
+    if not (_caller_groups(user, groups) & SHARE_ALLOWED_GROUPS):
+        raise HTTPException(status_code=403, detail="sharing is not enabled for this account")
+    now = int(time.time())
+    rows = query(
+        "SELECT * FROM shares WHERE owner = ? AND revoked_at IS NULL AND expires_at > ? "
+        "ORDER BY created_at DESC",
+        (user, now),
+    )
+    return {"user": user, "shares": [_share_info(row, now) for row in rows]}
+
+
+@app.post("/api/workspace/share")
+async def create_workspace_share(
+    payload: dict, request: Request, background: BackgroundTasks
+):
+    user, groups = request_identity(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    if is_disabled(user):
+        raise HTTPException(status_code=403, detail="account disabled")
+    if not (_caller_groups(user, groups) & SHARE_ALLOWED_GROUPS):
+        raise HTTPException(status_code=403, detail="sharing is not enabled for this account")
+    if not SHARE_SECRET:
+        raise HTTPException(status_code=503, detail="sharing is not configured")
+
+    mode = normalize_share_mode(str(payload.get("mode") or payload.get("role") or "viewer"))
+    if not mode:
+        raise HTTPException(status_code=400, detail="mode must be view, control or take")
+    spec = SHARE_MODES[mode]
+
+    try:
+        ttl = int(payload.get("ttl") or SHARE_DEFAULT_TTL)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="ttl must be a number of seconds")
+    ttl = max(SHARE_MIN_TTL, min(SHARE_MAX_TTL, ttl))
+
+    label = re.sub(r"[\r\n\t]+", " ", str(payload.get("label") or "")).strip()[:80]
+
+    now = int(time.time())
+    share_id = secrets.token_hex(16)
+    id_hash = share_id_hash(share_id)
+    expires_at = now + ttl
+    execute(
+        "INSERT INTO shares (id_hash, share_id, owner, role, mk_control, label, "
+        "created_at, created_by, expires_at, revoked_at, last_used, last_ip, uses) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 0)",
+        (
+            id_hash, share_id, user, spec["role"], 1 if spec["mk_control"] else 0,
+            label, now, user, expires_at,
+        ),
+    )
+    row = query("SELECT * FROM shares WHERE id_hash = ?", (id_hash,))[0]
+    invalidate_token_sync(user)
+    sync_note = ""
+    try:
+        await sync_tokens(user, force=True)
+    except TokenSyncNotSecure as exc:
+        # Creating a link for a stopped workspace is allowed; the guest's first
+        # open starts the session and provisions the table then.
+        sync_note = str(exc)
+
+    info = _share_info(row, now)
+    client_ip = request.client.host if request.client else ""
+    srow = query("SELECT email FROM sessions WHERE username = ?", (user,))
+    email_to = (
+        srow[0]["email"] if srow and srow[0]["email"]
+        else f"{user}@rohan.run.place"
+    )
+    _share_audit(id_hash, user, user, "create", f"mode={mode} ttl={ttl} label={label!r}", client_ip)
+    background.add_task(
+        send_share_email, user, mode, info["url"], expires_at, label, user, client_ip
+    )
+    return {
+        "ok": True,
+        "share": info,
+        "expires_in": ttl,
+        "sync": sync_note or "ready",
+        "email_to": email_to,
+    }
+
+
+@app.delete("/api/workspace/share/{share_id}")
+async def revoke_workspace_share(share_id: str, request: Request):
+    user, groups = request_identity(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    if is_disabled(user):
+        raise HTTPException(status_code=403, detail="account disabled")
+    if not (_caller_groups(user, groups) & SHARE_ALLOWED_GROUPS):
+        raise HTTPException(status_code=403, detail="sharing is not enabled for this account")
+    if not re.fullmatch(r"[0-9a-f]{32}", share_id or ""):
+        raise HTTPException(status_code=404, detail="share not found")
+    id_hash = share_id_hash(share_id)
+    rows = query(
+        "SELECT * FROM shares WHERE id_hash = ? AND owner = ?", (id_hash, user)
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="share not found")
+    now = int(time.time())
+    if not rows[0]["revoked_at"]:
+        execute("UPDATE shares SET revoked_at = ? WHERE id_hash = ?", (now, id_hash))
+        _share_audit(
+            id_hash, user, user, "revoke", "",
+            request.client.host if request.client else "",
+        )
+    invalidate_token_sync(user)
+    try:
+        await sync_tokens(user, force=True)
+    except TokenSyncNotSecure:
+        pass
+    row = query("SELECT * FROM shares WHERE id_hash = ?", (id_hash,))[0]
+    return {"ok": True, "share": _share_info(row, now)}
+
+
 @app.get("/api/workspace")
 async def workspace_status(request: Request):
     user, _groups = request_identity(request)
@@ -3670,8 +4727,16 @@ async def workspace_status(request: Request):
         raise HTTPException(status_code=401, detail="unauthenticated")
     if is_disabled(user):
         raise HTTPException(status_code=403, detail="account disabled")
-    container = await asyncio.to_thread(workspace_container, user)
-    return {"user": user, "state": await asyncio.to_thread(workspace_state, container)}
+    try:
+        container = await asyncio.wait_for(
+            asyncio.to_thread(workspace_container, user), timeout=15
+        )
+        state = await asyncio.wait_for(
+            asyncio.to_thread(workspace_state, container), timeout=15
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="workspace status timed out")
+    return {"user": user, "state": state}
 
 
 @app.post("/api/workspace/{action}")
@@ -3872,16 +4937,279 @@ async def search_docs(q: str):
     term = (q or "").strip().lower()
     if len(term) < 2:
         raise HTTPException(status_code=400, detail="Query must be at least 2 characters")
-    matches = []
+    results = [
+        {
+            "path": item["path"],
+            "read_url": f"/api/docs/read?path={urllib.parse.quote(item['path'])}",
+            "matches": item["matches"],
+        }
+        for item in _search_docs(term)
+    ]
+    return {"query": q, "count": len(results), "results": results}
+
+
+def _fmt_size(n: int) -> str:
+    size = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+def _md_inline(text: str) -> str:
+    """Minimal, escape-first Markdown inline renderer (code, bold, italic, links)."""
+    s = html.escape(text, quote=False)
+    codes: list[str] = []
+
+    def _stash(m):
+        codes.append(m.group(1))
+        return f"\x00{len(codes) - 1}\x00"
+
+    s = re.sub(r"`([^`]+)`", _stash, s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(?<![\*\w])\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", s)
+
+    def _link(m):
+        href = m.group(2)
+        if href.startswith(("http://", "https://", "/", "#", "mailto:")):
+            return f'<a href="{html.escape(href, quote=True)}">{m.group(1)}</a>'
+        return m.group(0)
+
+    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _link, s)
+    return re.sub(r"\x00(\d+)\x00", lambda m: "<code>" + codes[int(m.group(1))] + "</code>", s)
+
+
+def _render_markdown(text: str) -> str:
+    """Small dependency-free Markdown renderer for the internal docs UI."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    out: list[str] = []
+    para: list[str] = []
+    in_ul = in_ol = False
+    i, n = 0, len(lines)
+
+    def close_lists():
+        nonlocal in_ul, in_ol
+        if in_ul:
+            out.append("</ul>")
+            in_ul = False
+        if in_ol:
+            out.append("</ol>")
+            in_ol = False
+
+    def flush_para():
+        if para:
+            out.append("<p>" + _md_inline(" ".join(para)) + "</p>")
+            para.clear()
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+
+        if stripped.startswith("```"):
+            flush_para()
+            close_lists()
+            lang = stripped.strip("`").strip()
+            i += 1
+            buf = []
+            while i < n and not lines[i].strip().startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            i += 1
+            cls = f' class="language-{html.escape(lang, quote=True)}"' if lang else ""
+            out.append(f"<pre><code{cls}>" + html.escape("\n".join(buf)) + "</code></pre>")
+            continue
+
+        if not stripped:
+            flush_para()
+            close_lists()
+            i += 1
+            continue
+
+        # Markdown table (header + separator + rows)
+        if stripped.startswith("|") and i + 1 < n and re.match(
+            r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", lines[i + 1]
+        ):
+            flush_para()
+            close_lists()
+            header = [c.strip() for c in stripped.strip("|").split("|")]
+            i += 2
+            rows = []
+            while i < n and lines[i].strip().startswith("|"):
+                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                i += 1
+            out.append('<div class="rui-table-wrap"><table class="rui-table"><thead><tr>')
+            out.extend(f"<th>{_md_inline(h)}</th>" for h in header)
+            out.append("</tr></thead><tbody>")
+            for row in rows:
+                out.append("<tr>" + "".join(f"<td>{_md_inline(c)}</td>" for c in row) + "</tr>")
+            out.append("</tbody></table></div>")
+            continue
+
+        m = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if m:
+            flush_para()
+            close_lists()
+            lvl = len(m.group(1))
+            out.append(f"<h{lvl}>{_md_inline(m.group(2).strip())}</h{lvl}>")
+            i += 1
+            continue
+
+        if re.match(r"^\s*([-*_])\1{2,}\s*$", line):
+            flush_para()
+            close_lists()
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if stripped.startswith(">"):
+            flush_para()
+            close_lists()
+            buf = []
+            while i < n and lines[i].strip().startswith(">"):
+                buf.append(lines[i].strip().lstrip(">").strip())
+                i += 1
+            out.append("<blockquote><p>" + _md_inline(" ".join(buf)) + "</p></blockquote>")
+            continue
+
+        m = re.match(r"^\s*[-*+]\s+(.*)$", line)
+        if m:
+            flush_para()
+            if in_ol:
+                out.append("</ol>")
+                in_ol = False
+            if not in_ul:
+                out.append("<ul>")
+                in_ul = True
+            out.append("<li>" + _md_inline(m.group(1)) + "</li>")
+            i += 1
+            continue
+
+        m = re.match(r"^\s*\d+\.\s+(.*)$", line)
+        if m:
+            flush_para()
+            if in_ul:
+                out.append("</ul>")
+                in_ul = False
+            if not in_ol:
+                out.append("<ol>")
+                in_ol = True
+            out.append("<li>" + _md_inline(m.group(1)) + "</li>")
+            i += 1
+            continue
+
+        para.append(stripped)
+        i += 1
+
+    flush_para()
+    close_lists()
+    return "\n".join(out)
+
+
+_DOCS_EXTRA_CSS = """<style>
+  .docs-body { font-size: .95rem; line-height: 1.75; color: var(--rui-text); }
+  .docs-body h1, .docs-body h2, .docs-body h3, .docs-body h4 { line-height: 1.3; margin: 1.4rem 0 .7rem; color: var(--rui-text); }
+  .docs-body h1:first-child, .docs-body h2:first-child { margin-top: 0; }
+  .docs-body h1 { font-size: 1.5rem; }
+  .docs-body h2 { font-size: 1.22rem; }
+  .docs-body h3 { font-size: 1.05rem; }
+  .docs-body p { margin: 0 0 .9rem; }
+  .docs-body ul, .docs-body ol { margin: 0 0 1rem; padding-left: 1.45rem; }
+  .docs-body li { margin: .3rem 0; }
+  .docs-body pre { background: var(--rui-surface-subtle); border: 1px solid var(--rui-border); border-radius: var(--rui-radius); padding: 14px 16px; overflow: auto; font-size: .82rem; line-height: 1.55; margin: 0 0 1rem; }
+  .docs-body code { background: var(--rui-surface-subtle); border: 1px solid var(--rui-border); border-radius: 4px; padding: 1px 5px; font-size: .82em; }
+  .docs-body pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  .docs-body blockquote { margin: 0 0 1rem; padding: .6rem 1rem; border-left: 3px solid var(--rui-primary); background: var(--rui-surface-subtle); color: var(--rui-text-muted); border-radius: 0 var(--rui-radius) var(--rui-radius) 0; }
+  .docs-body blockquote p { margin: 0; }
+  .docs-body hr { border: 0; border-top: 1px solid var(--rui-border); margin: 1.4rem 0; }
+  .docs-body img { max-width: 100%; height: auto; }
+  .docs-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .docs-hit { margin-bottom: 16px; }
+  .docs-hit ul { margin: 6px 0 0; padding-left: 1.2rem; }
+  .docs-hit li { margin: .2rem 0; font-size: .85rem; color: var(--rui-text-muted); }
+</style>"""
+
+
+def _docs_breadcrumb(rel_cur: str) -> str:
+    parts = [p for p in (rel_cur or "").split("/") if p]
+    chunks = ['<a href="/docs">Docs</a>']
+    acc: list[str] = []
+    for idx, part in enumerate(parts):
+        acc.append(part)
+        url = "/docs?path=" + urllib.parse.quote("/".join(acc))
+        label = html.escape(part)
+        chunks.append('<span class="sep">/</span>')
+        chunks.append(f"<strong>{label}</strong>" if idx == len(parts) - 1 else f'<a href="{url}">{label}</a>')
+    if not parts:
+        chunks.append('<span class="sep">/</span><strong>root</strong>')
+    return "".join(chunks)
+
+
+def _docs_page(title: str, subtitle: str, breadcrumb: str, body: str) -> str:
+    css = _load_runui_css()
+    if css:
+        assets = f"<style>{css}</style>" + _DOCS_EXTRA_CSS
+    else:
+        assets = (
+            '<link rel="stylesheet" href="https://ui.rohan.run.place/run-ui.css">'
+            + _DOCS_EXTRA_CSS
+        )
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(title)} — Firm Docs</title>
+  {assets}
+</head>
+<body>
+  <header class="rui-navbar">
+    <a class="rui-brand" href="/">
+      <div class="rui-brand-logo">R</div>
+      <div>
+        <h1 class="rui-brand-title">Firm Docs</h1>
+        <p class="rui-brand-sub"><span class="rui-dot rui-dot-success"></span> Knowledge base · internal</p>
+      </div>
+    </a>
+    <div class="rui-nav-actions">
+      <form class="rui-search-box" action="/docs" method="get" role="search">
+        <input class="rui-input" type="search" name="q" placeholder="Search docs…" aria-label="Search documentation">
+      </form>
+      <a class="rui-btn rui-btn-primary rui-btn-sm" href="/docs?path=ui-guide">UI guide</a>
+      <a class="rui-btn rui-btn-secondary rui-btn-sm" href="/">Portal</a>
+      <a class="rui-btn rui-btn-secondary rui-btn-sm" href="/api/docs/tree">API</a>
+    </div>
+  </header>
+  <main class="rui-container" style="padding-top:28px;padding-bottom:56px;">
+    <nav class="rui-breadcrumb">{breadcrumb}</nav>
+    <div class="rui-card">
+      <div class="rui-card-header">
+        <h2 class="rui-card-title">{html.escape(title)}</h2>
+        <p class="rui-card-subtitle">{subtitle}</p>
+      </div>
+      {body}
+    </div>
+    <p class="rui-text-muted" style="font-size:.75rem;margin-top:18px">
+      Served by browser-gateway · styled with
+      <a href="https://ui.rohan.run.place/">RunUI</a> ·
+      API: <code>/api/docs</code> · <code>/api/docs/tree</code>
+    </p>
+  </main>
+</body>
+</html>"""
+
+
+def _search_docs(term: str) -> list[dict]:
+    matches: list[dict] = []
     for root, dirs, names in os.walk(DOCS_ROOT):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         for name in sorted(names):
             if name.startswith(".") or not name.endswith((".md", ".txt", ".yml", ".yaml", ".json", ".sh", ".py")):
                 continue
             full = os.path.join(root, name)
-            if os.path.getsize(full) > 512 * 1024:
-                continue
             try:
+                if os.path.getsize(full) > 512 * 1024:
+                    continue
                 lines = open(full, "r", encoding="utf-8", errors="replace").read().splitlines()
             except Exception:
                 continue
@@ -3892,43 +5220,141 @@ async def search_docs(q: str):
                     if len(hits) >= 5:
                         break
             if hits or term in name.lower():
-                rel = os.path.relpath(full, DOCS_ROOT)
-                matches.append({
-                    "path": rel,
-                    "read_url": f"/api/docs/read?path={urllib.parse.quote(rel)}",
-                    "matches": hits,
-                })
+                matches.append({"path": os.path.relpath(full, DOCS_ROOT), "matches": hits})
                 if len(matches) >= 30:
-                    return {"query": q, "count": len(matches), "results": matches}
-    return {"query": q, "count": len(matches), "results": matches}
+                    return matches
+    return matches
 
 
 @app.get("/docs", response_class=HTMLResponse)
-async def docs_browser(path: str = ""):
+async def docs_browser(path: str = "", q: str = ""):
+    term = (q or "").strip()
+    if term:
+        if len(term) < 2:
+            body = '<div class="rui-alert rui-alert-warning">Enter at least 2 characters to search.</div>'
+            return HTMLResponse(_docs_page("Search docs", "Type a longer query.", _docs_breadcrumb(""), body))
+        results = _search_docs(term.lower())
+        if results:
+            chunks = ['<div class="docs-body">']
+            for item in results:
+                rel = item["path"]
+                chunks.append(
+                    f'<div class="docs-hit"><a href="/docs?path={urllib.parse.quote(rel)}">'
+                    f"<strong>{html.escape(rel)}</strong></a>"
+                )
+                if item["matches"]:
+                    chunks.append("<ul>")
+                    for hit in item["matches"]:
+                        chunks.append(
+                            f'<li><code>{hit["line"]}</code> {html.escape(hit["text"])}</li>'
+                        )
+                    chunks.append("</ul>")
+                chunks.append("</div>")
+            chunks.append("</div>")
+            body = "".join(chunks)
+            subtitle = f'{len(results)} file(s) matching “{html.escape(term)}”'
+        else:
+            body = '<div class="rui-alert rui-alert-info">No documents matched your search.</div>'
+            subtitle = f'No matches for “{html.escape(term)}”'
+        return HTMLResponse(_docs_page("Search results", subtitle, _docs_breadcrumb(""), body))
+
+    if path.strip("/") in ("ui-guide", "runui", "run-ui"):
+        guide_path = "/run-ui/AGENT_GUIDE.md"
+        try:
+            content = open(guide_path, "r", encoding="utf-8", errors="replace").read()
+        except Exception:
+            raise HTTPException(status_code=503, detail="RunUI guide is not mounted at /run-ui")
+        toolbar = (
+            '<div class="docs-toolbar">'
+            '<a class="rui-btn rui-btn-secondary rui-btn-sm" href="/docs">&larr; All docs</a>'
+            '<a class="rui-btn rui-btn-secondary rui-btn-sm" href="https://ui.rohan.run.place/">Component gallery</a>'
+            '<a class="rui-btn rui-btn-secondary rui-btn-sm" href="https://ui.rohan.run.place/tokens.json">Design tokens</a>'
+            "</div>"
+        )
+        body = toolbar + '<div class="docs-body">' + _render_markdown(content) + "</div>"
+        return HTMLResponse(
+            _docs_page(
+                "RunUI — UI framework guide",
+                "The firm-wide light/royal-blue design system used by every internal application",
+                '<a href="/docs">Docs</a><span class="sep">/</span><strong>RunUI guide</strong>',
+                body,
+            )
+        )
+
     target = _safe_doc_path(path)
     if not os.path.exists(target):
         raise HTTPException(status_code=404, detail="Not found")
+
     if os.path.isfile(target):
         rel = os.path.relpath(target, DOCS_ROOT)
+        if os.path.getsize(target) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="File too large (>2 MiB)")
         content = open(target, "r", encoding="utf-8", errors="replace").read()
         parent = os.path.dirname(rel)
-        body = f'<p><a href="/docs?path={urllib.parse.quote(parent)}">&larr; Back</a> · <a href="/api/docs/read?path={urllib.parse.quote(rel)}">Raw API</a></p><h2>{html.escape(rel)}</h2><pre style="white-space:pre-wrap;background:#141b27;border:1px solid #22304a;padding:1rem;border-radius:10px;line-height:1.5;">{html.escape(content)}</pre>'
-    else:
-        rel_cur = "" if target == DOCS_ROOT else os.path.relpath(target, DOCS_ROOT)
-        parent = os.path.dirname(rel_cur) if rel_cur else ""
-        items = []
-        if rel_cur:
-            items.append(f'<li>📁 <a href="/docs?path={urllib.parse.quote(parent)}">..</a></li>')
-        for name in sorted(os.listdir(target)):
-            if name.startswith("."):
-                continue
-            full = os.path.join(target, name)
-            rel = os.path.relpath(full, DOCS_ROOT)
-            icon = "📁" if os.path.isdir(full) else "📄"
-            items.append(f'<li>{icon} <a href="/docs?path={urllib.parse.quote(rel)}">{html.escape(name)}</a></li>')
-        body = f'<p><a href="/">&larr; Portal</a> · <code>/api/docs</code> · <code>/api/docs/tree</code> · <code>/api/docs/search?q=...</code></p><h2>/{html.escape(rel_cur)}</h2><ul style="list-style:none;padding:0;line-height:1.9;">' + "".join(items) + "</ul>"
-    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Firm Docs</title><style>body{{margin:0;padding:2rem;background:#0b0f17;color:#e6edf7;font-family:ui-sans-serif,system-ui,sans-serif;max-width:960px;margin:0 auto;}}a{{color:#4f8cff;text-decoration:none;}}a:hover{{text-decoration:underline;}}code{{background:#141b27;padding:.15rem .4rem;border-radius:5px;}}</style></head><body>{body}</body></html>'
-    return HTMLResponse(page)
+        try:
+            rendered = _render_markdown(content)
+        except Exception:
+            rendered = "<pre>" + html.escape(content) + "</pre>"
+        size = _fmt_size(os.path.getsize(target))
+        updated = datetime.datetime.fromtimestamp(
+            os.path.getmtime(target), tz=datetime.timezone.utc
+        ).strftime("%b %d, %Y · %H:%M UTC")
+        toolbar = (
+            '<div class="docs-toolbar">'
+            f'<a class="rui-btn rui-btn-secondary rui-btn-sm" href="/docs?path={urllib.parse.quote(parent)}">&larr; Back</a>'
+            f'<a class="rui-btn rui-btn-secondary rui-btn-sm" href="/api/docs/read?path={urllib.parse.quote(rel)}">Raw</a>'
+            '<a class="rui-btn rui-btn-secondary rui-btn-sm" href="/docs">All docs</a>'
+            "</div>"
+        )
+        body = toolbar + '<div class="docs-body">' + rendered + "</div>"
+        return HTMLResponse(
+            _docs_page(rel, f"{size} · updated {updated}", _docs_breadcrumb(rel), body)
+        )
+
+    rel_cur = "" if target == DOCS_ROOT else os.path.relpath(target, DOCS_ROOT)
+    rows = []
+    if not rel_cur:
+        rows.append(
+            '<tr><td><a href="/docs?path=ui-guide"><strong>RunUI — UI framework guide</strong></a></td>'
+            '<td><span class="rui-badge rui-badge-primary">Guide</span></td><td>—</td><td>—</td></tr>'
+        )
+    if rel_cur:
+        parent = os.path.dirname(rel_cur)
+        rows.append(
+            f'<tr><td><a href="/docs?path={urllib.parse.quote(parent)}">&larr; Parent directory</a></td>'
+            '<td><span class="rui-badge rui-badge-neutral">Folder</span></td><td>—</td><td>—</td></tr>'
+        )
+    for name in sorted(os.listdir(target)):
+        if name.startswith("."):
+            continue
+        full = os.path.join(target, name)
+        rel = os.path.relpath(full, DOCS_ROOT)
+        url = "/docs?path=" + urllib.parse.quote(rel)
+        if os.path.isdir(full):
+            badge = '<span class="rui-badge rui-badge-primary">Folder</span>'
+            size_col = "—"
+            updated_col = "—"
+        else:
+            ext = os.path.splitext(name)[1].lower().lstrip(".")
+            label = {"md": "Markdown", "yml": "YAML", "yaml": "YAML", "json": "JSON",
+                     "sh": "Shell", "py": "Python", "txt": "Text"}.get(ext, ext.upper() or "File")
+            badge = f'<span class="rui-badge rui-badge-neutral">{html.escape(label)}</span>'
+            size_col = _fmt_size(os.path.getsize(full))
+            updated_col = datetime.datetime.fromtimestamp(
+                os.path.getmtime(full), tz=datetime.timezone.utc
+            ).strftime("%b %d, %Y")
+        rows.append(
+            f'<tr><td><a href="{url}"><strong>{html.escape(name)}</strong></a></td>'
+            f"<td>{badge}</td><td>{size_col}</td><td>{updated_col}</td></tr>"
+        )
+    table = (
+        '<div class="rui-table-wrap"><table class="rui-table">'
+        "<thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Updated</th></tr></thead>"
+        "<tbody>" + "".join(rows) + "</tbody></table></div>"
+    )
+    folder_title = "/" + rel_cur if rel_cur else "Documentation root"
+    subtitle = f"{len(rows)} entr{'y' if len(rows) == 1 else 'ies'} · mounted from /home/ubuntu/Memory"
+    return HTMLResponse(_docs_page(folder_title, subtitle, _docs_breadcrumb(rel_cur), table))
 
 
 OAUTH_RELAY_URL = os.getenv("OAUTH_RELAY_URL", "http://172.30.0.1:8787/forward")
@@ -4517,7 +5943,7 @@ def _collect_whoami_data(request: Request) -> dict:
             lconn = sqlite3.connect(f"file:{LLDAP_DB_PATH}?mode=ro", uri=True)
             lconn.row_factory = sqlite3.Row
             urow = lconn.execute(
-                "SELECT user_id, email, display_name, first_name, last_name, creation_date, uuid FROM users WHERE user_id = ?",
+                "SELECT user_id, email, display_name, creation_date, uuid, modified_date FROM users WHERE user_id = ?",
                 (user,),
             ).fetchone()
             if urow:
@@ -4528,10 +5954,19 @@ def _collect_whoami_data(request: Request) -> dict:
             ).fetchall()
             lldap_info["groups"] = [r["display_name"] for r in grows]
             arows = lconn.execute(
-                "SELECT attribute_name, value FROM user_attributes WHERE user_id = ?",
+                "SELECT user_attribute_name, user_attribute_value FROM user_attributes WHERE user_attribute_user_id = ?",
                 (user,),
             ).fetchall()
-            lldap_info["attributes"] = {r["attribute_name"]: r["value"] for r in arows}
+            attrs = {}
+            for r in arows:
+                val = r["user_attribute_value"]
+                if isinstance(val, (bytes, bytearray)):
+                    try:
+                        val = val.decode("utf-8")
+                    except UnicodeDecodeError:
+                        val = f"<binary {len(val)} bytes>"
+                attrs[r["user_attribute_name"]] = val
+            lldap_info["attributes"] = attrs
             lconn.close()
         except Exception as exc:
             lldap_info["error"] = str(exc)
@@ -4579,11 +6014,40 @@ async def whoami_avatar(request: Request):
     return Response(content=_default_avatar_svg(user or "?"), media_type="image/svg+xml")
 
 
+def _whoami_signed_in(request: Request) -> bool:
+    """True when the request maps to a real SSO or Selkies workspace identity.
+
+    auth.rohan.run.place is intentionally reachable without a session so the
+    login page can load.  The whoami endpoints are not, so callers outside a
+    Selkies workspace (and without a valid Authelia session) are sent back to
+    the portal to sign in instead of browsing an empty "guest" profile.
+    """
+    user, _ = request_identity(request)
+    if user:
+        return True
+    source = request.client.host if request.client else ""
+    trusted = source in ("127.0.0.1", "::1") or source.startswith("172.18.") or source == NGINX_IP
+    if trusted and (request.headers.get("x-ssl-client-verify") or "").upper() == "SUCCESS":
+        return True
+    return bool(query("SELECT username FROM sessions WHERE ip = ?", (source,)))
+
+
 @app.get("/api/whoami")
 async def api_whoami(request: Request):
+    if not _whoami_signed_in(request):
+        raise HTTPException(status_code=401, detail="unauthenticated")
     return _collect_whoami_data(request)
 
 
 @app.get("/whoami", response_class=HTMLResponse)
 async def whoami_page(request: Request):
+    if not _whoami_signed_in(request):
+        target = urllib.parse.quote(
+            f"https://auth.rohan.run.place{request.url.path}",
+            safe="",
+        )
+        return RedirectResponse(
+            f"https://auth.rohan.run.place/?rd={target}",
+            status_code=302,
+        )
     return HTMLResponse(_render_whoami_html(_collect_whoami_data(request)))
