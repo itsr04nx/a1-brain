@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# homelab-optional-service — take an optional service offline without an incident.
+#
+# Optional services are not part of the firm's critical path. When capacity is
+# tight they can be stopped (freeing CPU/RAM) in a way that:
+#   * never emits a down alert (the monitor is hidden from the public page and
+#     optional-service monitors must not be linked to the alert channel);
+#   * never shows a "Maintenance" badge (no Kuma maintenance window is used);
+#   * never returns a bare 502 to users (nginx serves a friendly paused page);
+#   * stops the container gracefully (SIGTERM via `docker compose stop`), so
+#     restart policy "unless-stopped" keeps it down across reboots.
+#
+# Usage (root):
+#   homelab-optional-service list
+#   homelab-optional-service status <name>
+#   homelab-optional-service off    <name>
+#   homelab-optional-service on     <name>
+#   homelab-optional-service off    <name> --dry-run
+#
+# Adding a service: extend the `registry` function and add its nginx flag check
+# (`if (-f /etc/nginx/snippets/optional-off/<name>)`) to the server block.
+set -euo pipefail
+
+FLAG_DIR=/home/ubuntu/Workspace/authelia/nginx/snippets/optional-off
+KUMA_DB=/home/ubuntu/Workspace/uptime-kuma/data/kuma.db
+STATE_DIR=/var/lib/homelab-optional
+NGINX_CONTAINER=authelia-nginx
+
+nginx() { docker exec "$NGINX_CONTAINER" "$@"; }
+
+# name|ssh_host|compose_dir|compose_service|container|kuma_monitor_id|site_url
+registry() {
+  cat <<'EOF'
+koel|micro-2|/home/ubuntu/koel|koel|koel|13|https://koel.rohan.run.place/
+EOF
+}
+
+die() { echo "error: $*" >&2; exit 1; }
+info() { echo "  $*"; }
+
+lookup() {
+  local name=$1 line
+  line=$(registry | awk -F'|' -v n="$name" '$1==n')
+  [ -n "$line" ] || die "unknown optional service '$name' (try: list)"
+  IFS='|' read -r NAME HOST COMPOSE_DIR SERVICE CONTAINER MONITOR_ID SITE_URL <<<"$line"
+}
+
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root (sudo homelab-optional-service ...)"; }
+
+remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "$@"; }
+
+# ---------------------------------------------------------------- Kuma helpers
+# The public status page reads monitor_group from SQLite on every request, so
+# hiding a monitor is instant and needs no Kuma restart.
+kuma_dump_and_hide() {
+  mkdir -p "$STATE_DIR"
+  python3 - "$KUMA_DB" "$MONITOR_ID" "$STATE_DIR/$NAME.monitor.json" <<'PY'
+import json, sqlite3, sys
+db, mid, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+con = sqlite3.connect(db)
+rows = con.execute(
+    "select group_id, weight, send_url from monitor_group where monitor_id=?", (mid,)
+).fetchall()
+if rows:
+    with open(out, "w") as fh:
+        json.dump({"monitor_id": mid, "rows": rows}, fh)
+    con.execute("delete from monitor_group where monitor_id=?", (mid,))
+    con.commit()
+    print(f"  hid monitor {mid} from the public status page ({len(rows)} group row(s))")
+else:
+    print(f"  monitor {mid} already hidden")
+con.close()
+PY
+}
+
+kuma_restore() {
+  local f="$STATE_DIR/$NAME.monitor.json"
+  [ -f "$f" ] || { echo "  no saved status-page mapping; leaving as is"; return; }
+  python3 - "$KUMA_DB" "$f" <<'PY'
+import json, sqlite3, sys
+db, path = sys.argv[1], sys.argv[2]
+data = json.load(open(path))
+mid = data["monitor_id"]
+con = sqlite3.connect(db)
+for group_id, weight, send_url in data["rows"]:
+    con.execute(
+        "insert into monitor_group (monitor_id, group_id, weight, send_url) "
+        "select ?,?,?,? where not exists "
+        "(select 1 from monitor_group where monitor_id=? and group_id=?)",
+        (mid, group_id, weight, send_url, mid, group_id),
+    )
+con.commit()
+con.close()
+print(f"  restored monitor {mid} on the public status page")
+PY
+}
+
+kuma_guard() {
+  # Optional services must never be wired to the incident channel: hiding the
+  # monitor does not stop in-memory notification links.
+  python3 - "$KUMA_DB" "$MONITOR_ID" <<'PY'
+import sqlite3, sys
+db, mid = sys.argv[1], int(sys.argv[2])
+con = sqlite3.connect(db)
+links = con.execute(
+    "select notification_id from monitor_notification where monitor_id=?", (mid,)
+).fetchall()
+con.close()
+if links:
+    ids = ",".join(str(r[0]) for r in links)
+    print(f"  WARNING: monitor {mid} is linked to notification(s) {ids}; "
+          f"alerts may still fire. Unlink it in Uptime Kuma first.")
+PY
+}
+
+# ------------------------------------------------------------------- nginx
+nginx_reload() {
+  nginx nginx -t >/dev/null || die "nginx config test failed; flag left in place for inspection"
+  nginx nginx -s reload >/dev/null
+  echo "  nginx reloaded"
+}
+
+set_flag() { mkdir -p "$FLAG_DIR"; : >"$FLAG_DIR/$NAME"; echo "  offline flag set ($FLAG_DIR/$NAME)"; }
+clear_flag() { rm -f "$FLAG_DIR/$NAME"; echo "  offline flag cleared"; }
+
+# ------------------------------------------------------------------- actions
+do_status() {
+  lookup "$1"
+  echo "service: $NAME ($SITE_URL) on $HOST"
+  echo "  container : $(remote "docker inspect -f '{{.State.Status}}' $CONTAINER 2>/dev/null" || echo missing)"
+  echo "  flag      : $([ -f "$FLAG_DIR/$NAME" ] && echo present || echo absent)"
+  python3 - "$KUMA_DB" "$MONITOR_ID" <<'PY'
+import sqlite3, sys
+db, mid = sys.argv[1], int(sys.argv[2])
+con = sqlite3.connect(db)
+name = con.execute("select name, active from monitor where id=?", (mid,)).fetchone()
+groups = con.execute("select group_id, weight from monitor_group where monitor_id=?", (mid,)).fetchall()
+con.close()
+print(f"  kuma      : monitor {mid} {name or 'missing'}; public group rows={groups or 'hidden'}")
+PY
+  echo -n "  public    : HTTP "
+  curl -sk -o /dev/null -w '%{http_code}\n' --max-time 8 "$SITE_URL" || echo "unreachable"
+}
+
+do_off() {
+  lookup "$1"; local dry=${2:-}
+  echo "taking '$NAME' offline"
+  if [ "$dry" = "--dry-run" ]; then
+    echo "  [dry-run] would: hide monitor $MONITOR_ID, set flag, reload nginx,"
+    echo "            docker compose -f $COMPOSE_DIR stop $SERVICE on $HOST"
+    return
+  fi
+  kuma_guard
+  kuma_dump_and_hide
+  set_flag
+  nginx_reload
+  remote "cd $COMPOSE_DIR && docker compose stop $SERVICE"
+  echo "  container stopped (graceful SIGTERM; restart policy will not revive it)"
+  do_status "$NAME"
+}
+
+do_on() {
+  lookup "$1"; local dry=${2:-}
+  echo "bringing '$NAME' back online"
+  if [ "$dry" = "--dry-run" ]; then
+    echo "  [dry-run] would: docker compose start $SERVICE on $HOST, clear flag,"
+    echo "            reload nginx, restore monitor $MONITOR_ID"
+    return
+  fi
+  remote "cd $COMPOSE_DIR && docker compose start $SERVICE"
+  clear_flag
+  nginx_reload
+  kuma_restore
+  echo -n "  waiting for upstream"
+  for _ in $(seq 1 30); do
+    if remote "curl -sf -o /dev/null --max-time 3 http://127.0.0.1:8000/" 2>/dev/null; then
+      echo " ok"; break
+    fi
+    echo -n "."; sleep 2
+  done
+  do_status "$NAME"
+}
+
+case "${1:-}" in
+  list)
+    printf '%-10s %-10s %-28s %s\n' NAME HOST CONTAINER SITE
+    registry | while IFS='|' read -r n h _ _ c _ u; do
+      printf '%-10s %-10s %-28s %s\n' "$n" "$h" "$c" "$u"
+    done
+    ;;
+  status) [ $# -ge 2 ] || die "usage: status <name>"; need_root; do_status "$2" ;;
+  off)    [ $# -ge 2 ] || die "usage: off <name> [--dry-run]"; need_root; do_off "$2" "${3:-}" ;;
+  on)     [ $# -ge 2 ] || die "usage: on <name> [--dry-run]";  need_root; do_on  "$2" "${3:-}" ;;
+  *)      sed -n '2,22p' "$0"; exit 1 ;;
+esac

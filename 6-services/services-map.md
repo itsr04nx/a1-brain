@@ -84,3 +84,17 @@ A stdlib Python service on the host exposes JSON health probes to the
 
 Provisioning script: `Infra/scripts/kuma-add-health-monitors.py`. Full details:
 `Infra/PASSWORD_POLICY_AND_HEALTH.md`.
+
+## Optional Services
+
+Non-critical services can be taken offline to reclaim compute without a down
+alert or a "Maintenance" badge:
+
+```bash
+sudo homelab-optional-service status koel
+sudo homelab-optional-service off koel      # hide monitor + paused page + graceful stop
+sudo homelab-optional-service on  koel
+```
+
+Mechanism, verification, and the `a1` capacity levers are documented in
+`Infra/OPTIONAL_SERVICES.md` / `Infra/scripts/homelab-optional-service`.
