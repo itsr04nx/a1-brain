@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# a1-gateway-health - alert when the browser gateway or its idle reaper stalls.
+#
+# The 2026-12-03 outage froze browser-gateway's idle reaper at 14:57 UTC while
+# /health still answered.  This check reads /health every minute and emails on
+# a state change (down or recovered), with an hourly reminder while still down.
+#
+# Alert condition (ROH-8):
+#   reaper_stalled == true  OR  reaper_age_s > 180  OR  ok == false
+#   (plus an unreachable/invalid /health response)
+# ---------------------------------------------------------------------------
+set -uo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+HEALTH_URL="${GATEWAY_HEALTH_URL:-http://172.30.0.4:8080/health}"
+AGE_LIMIT="${GATEWAY_REAPER_AGE_LIMIT:-180}"
+STATE_FILE="${GATEWAY_HEALTH_STATE:-/var/lib/a1-gateway-health.state}"
+LOG="${GATEWAY_HEALTH_LOG:-/var/log/a1-gateway-health.log}"
+RECIPIENTS="${GATEWAY_ALERT_RECIPIENTS:-rohan@rohan.run.place admin@rohan.run.place}"
+MAIL_CONTAINER="${GATEWAY_ALERT_MAIL_CONTAINER:-mailserver}"
+REPEAT_SECONDS="${GATEWAY_ALERT_REPEAT_SECONDS:-3600}"
+DRY_RUN="${GATEWAY_HEALTH_DRY_RUN:-0}"
+
+mkdir -p "$(dirname "$STATE_FILE")" "$(dirname "$LOG")" 2>/dev/null || true
+exec 9>"${STATE_FILE}.lock" 2>/dev/null || true
+if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+  exit 0
+fi
+
+if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ]; then
+  tail -n 5000 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+fi
+exec >>"$LOG" 2>&1
+
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+
+send_mail() {
+  local subject="$1" body="$2"
+  local message
+  message=$(printf 'From: A1 Gateway Watch <admin@rohan.run.place>\nTo: %s\nSubject: %s\nDate: %s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\n\n%s\n' \
+    "${RECIPIENTS// /, }" "$subject" "$(date -R)" "$body")
+
+  if [ "$DRY_RUN" = "1" ]; then
+    log "DRY-RUN would send: ${subject}"
+    log "$body"
+    return 0
+  fi
+
+  if command -v msmtp >/dev/null 2>&1; then
+    if printf '%s' "$message" | msmtp -t; then
+      return 0
+    fi
+  fi
+
+  if command -v docker >/dev/null 2>&1 \
+     && docker inspect "$MAIL_CONTAINER" >/dev/null 2>&1; then
+    if printf '%s' "$message" | docker exec -i "$MAIL_CONTAINER" sendmail -t; then
+      return 0
+    fi
+  fi
+
+  log "ERROR: could not send alert email (${subject})"
+  return 1
+}
+
+now=$(date +%s)
+prev_state="ok"
+prev_sent=0
+if [ -f "$STATE_FILE" ]; then
+  read -r prev_state prev_sent < "$STATE_FILE" || true
+  prev_state="${prev_state:-ok}"
+  prev_sent="${prev_sent:-0}"
+fi
+
+body=""
+rc=0
+response=$(curl -fsS --max-time 8 "$HEALTH_URL" 2>/dev/null) || rc=$?
+
+bad=0
+reason=""
+if [ "$rc" -ne 0 ]; then
+  bad=1
+  reason="browser-gateway /health is unreachable (curl exit ${rc})"
+elif ! parsed=$(printf '%s' "$response" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(int(bool(d.get("ok"))), int(bool(d.get("reaper_stalled"))), int(d.get("reaper_age_s") or 0))
+' 2>/dev/null); then
+  bad=1
+  reason="browser-gateway /health returned invalid JSON"
+  response=""
+else
+  read -r ok stalled age <<< "$parsed"
+  [[ "${ok:-0}" =~ ^[01]$ ]] || ok=0
+  [[ "${stalled:-0}" =~ ^[01]$ ]] || stalled=0
+  [[ "${age:-0}" =~ ^[0-9]+$ ]] || age=0
+  if [ "${ok:-0}" != "1" ]; then
+    bad=1
+    reason="browser-gateway /health reports ok=false"
+  elif [ "${stalled:-0}" = "1" ]; then
+    bad=1
+    reason="idle reaper is stalled (reaper_stalled=true, reaper_age_s=${age})"
+  elif [ "${age:-0}" -gt "$AGE_LIMIT" ]; then
+    bad=1
+    reason="idle reaper age ${age}s exceeds ${AGE_LIMIT}s"
+  fi
+fi
+
+if [ "$bad" -eq 1 ]; then
+  log "DEGRADED: $reason"
+  if [ "$prev_state" != "bad" ] || [ $((now - prev_sent)) -ge "$REPEAT_SECONDS" ]; then
+    body=$(printf '%s\n\nHealth endpoint: %s\nResponse: %s\n\nThis means workspace start/stop and public-share expiry may be frozen even if MyApps still loads. Check browser-gateway thread pool and the idle reaper.' \
+      "$reason" "$HEALTH_URL" "${response:-<no response>}")
+    if send_mail "[A1] browser-gateway reaper alert: ${reason}" "$body"; then
+      prev_sent="$now"
+    fi
+  fi
+  printf 'bad %s\n' "$prev_sent" > "$STATE_FILE"
+  exit 1
+fi
+
+if [ "$prev_state" = "bad" ]; then
+  log "RECOVERED: /health ok, reaper_age_s=${age:-0}"
+  body=$(printf 'The browser gateway reaper has recovered.\n\nreaper_age_s=%s\nHealth endpoint: %s' "${age:-0}" "$HEALTH_URL")
+  send_mail "[A1] browser-gateway reaper recovered" "$body" || true
+fi
+
+printf 'ok %s\n' "$now" > "$STATE_FILE"
+exit 0
