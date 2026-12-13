@@ -175,6 +175,7 @@ PUBLIC_HOSTS = [
     "paperclip.rohan.run.place",
     "metrics.rohan.run.place",
     "opencode-host.rohan.run.place",
+    "ai.rohan.run.place",
 ]
 
 DEFAULT_SHORT_NAMES = [
@@ -201,6 +202,7 @@ DEFAULT_SHORT_NAMES = [
     "paperclip",
     "metrics",
     "opencode-host",
+    "ai",
 ]
 
 EXTRA_HOSTS = {h: NGINX_IP for h in PUBLIC_HOSTS + DEFAULT_SHORT_NAMES}
@@ -219,6 +221,7 @@ DEFAULT_GOTOS = [
     ("users", "https://user.rohan.run.place/", "User Directory", "LLDAP user directory & identity administration", "Administration", "users", 1),
     ("user", "https://user.rohan.run.place/", "User Directory", "LLDAP user directory & identity administration", "Administration", "user", 1),
     ("openhands", "https://openhands.rohan.run.place/", "OpenHands", "Autonomous AI coding agent platform", "AI & Dev", "cpu", 1),
+    ("ai", "https://ai.rohan.run.place/", "Firm AI Gateway", "Multi-provider free-tier AI router, failover & telemetry portal", "AI & Dev", "cpu", 1),
     ("opencode", "https://opencode.rohan.run.place/", "OpenCode", "Cloud VS Code web development environment", "AI & Dev", "code", 1),
     ("mailpit", "https://mailpit.rohan.run.place/", "Mailpit", "Developer email capture & SMTP testing inbox", "AI & Dev", "inbox", 1),
     ("auth", "https://auth.rohan.run.place/", "SSO Portal", "Authelia Single Sign-On identity portal", "Administration", "shield", 1),

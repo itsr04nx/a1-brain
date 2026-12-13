@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly AI Gateway Old-Log Compression & Freeze to micro-2 (Jobs Portal)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=homelab-ai-gateway-log-archive.service
+
+[Install]
+WantedBy=timers.target

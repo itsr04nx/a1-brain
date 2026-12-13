@@ -1,0 +1,17 @@
+[Unit]
+Description=AI Gateway Cold Log Archive & Compression (Freeze >30d Logs to micro-2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/default/ai-gateway-archive
+ExecStart=/usr/local/bin/ai-gateway-log-archive.sh
+Nice=15
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

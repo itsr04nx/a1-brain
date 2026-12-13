@@ -17,3 +17,5 @@ All AI agents (host, Docker containers, Paperclip agents, and Selkies workspaces
 
 - `free-models-and-providers.md` — Complete catalog of all 103 free / included-tier models across 6 providers in OpenCode Console, plus recommended models by use case.
 - `agent-instructions.md` — Firm-wide operating rules, tool/CLI conventions, cost-control guidelines, and compute constraints.
+- `../Infra/AI_GATEWAY_AND_SERVICE_FRAMEWORK.md` — Firm AI Gateway (`https://ai.rohan.run.place/`), virtual routing tiers (`firm/auto`, `firm/coding`, `firm/fast`, `firm/reasoning`, `firm/vision`), and Paperclip integration.
+- [Firm AI Gateway API & Agent Usage Guide](./ai-gateway-usage-and-api-guide.md) — Endpoint URLs, virtual keys, tier routing, `curl`/Python examples, and audit headers.

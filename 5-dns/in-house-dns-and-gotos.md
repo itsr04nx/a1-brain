@@ -53,6 +53,7 @@ It enables:
 | `users/` / `user/` | LLDAP User Directory | `https://user.rohan.run.place/` | LLDAP JWT Auto-login Bridge (`token` cookie) |
 | `openhands/` | OpenHands AI Dev | `https://openhands.rohan.run.place/` | Forward Auth Header (`Remote-User`) |
 | `opencode/` | OpenCode Web IDE | `https://opencode.rohan.run.place/` | Forward Auth Header (`Remote-User`) |
+| `ai/` | Firm AI Gateway | `https://ai.rohan.run.place/` | Forward Auth Header / Authelia 2FA (`ai`) |
 | `mailpit/` | Mailpit SMTP Test | `https://mailpit.rohan.run.place/` | Forward Auth Header (`Remote-User`) |
 | `auth/` | Authelia SSO Portal | `https://auth.rohan.run.place/` | Authelia Session / Portal User JSON |
 | `browser/` | Cloud Browser Gateway | `https://browser.rohan.run.place/` | Forward Auth / Selkies Session |

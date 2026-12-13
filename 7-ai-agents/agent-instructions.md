@@ -8,12 +8,15 @@
   - `GET http://internal/api/docs/search?q=<query>` (full-text search)
 - From inside Docker containers on `browser-net`, you can also reach `http://172.30.0.4:8080/api/docs`.
 
-## 2. Model Selection & Cost Policy
-- **Default to free / included-tier models** listed in `7-ai-agents/free-models-and-providers.md`:
-  - Coding: `console-ollama-cloud-1/kimi-k2.7-code` or `console-cloudflare-workers-ai/@cf/qwen/qwen2.5-coder-32b-instruct`
-  - Fast tasks: `opencode/deepseek-v4.1-flash-free` or `console-groq/qwen/qwen3.8-27b`
-  - Failover: switch between `console-ollama-cloud-1/*` and `console-ollama-cloud-2-its-r04nx/*` if rate-limited.
-- Reserve paid models (`opencode/claude-*`, `opencode/gpt-*`, `console-google/*`, `console-deepseek/*`, non-`:free` `console-openrouter/*`) for tasks where free models are insufficient.
+## 2. Model Selection, AI Gateway & Cost Policy
+- **Route via Firm AI Gateway (`https://ai.rohan.run.place/v1` / `http://100.100.224.19:4000/v1`)** so errors and rate limits automatically fail over across free providers (full guide: `7-ai-agents/ai-gateway-usage-and-api-guide.md`, live JSON ref: `GET http://100.100.224.19:4000/api/guide`):
+  - **Coding:** `firm-gateway/firm/coding`
+  - **Fast / Triage / Heartbeats:** `firm-gateway/firm/fast`
+  - **Reasoning / Architecture:** `firm-gateway/firm/reasoning`
+  - **Vision / Multimodal:** `firm-gateway/firm/vision`
+  - **Balanced Default:** `firm-gateway/firm/auto`
+- Every `firm/*` tier strictly uses `$0` free-tier routes (`is_free=1`) across Groq, OpenRouter `:free`, Cloudflare Workers AI, and Z.AI Flash.
+- Paid / credit-backed providers (`console-google/*`, `console-deepseek/*`, `console-cerebras/*`, `console-ollama-cloud-*`, paid `console-openrouter/*`) are disabled by default and reserved for explicit opt-in use only.
 
 ## 3. Cloudflare Tooling
 - When interacting with Cloudflare, use the `cf` CLI (`/home/ubuntu/.local/node/bin/cf`) unless the project has a Wrangler configuration file (`wrangler.toml` / `wrangler.jsonc`).

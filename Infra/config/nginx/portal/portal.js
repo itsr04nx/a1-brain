@@ -102,7 +102,7 @@
       subdomain: 'paperclip.rohan.run.place',
       category: 'AI Tools',
       logo: '/portal/icons/paperclip.svg',
-      isAllowed: (u) => u.isAdmin || u.groups.includes('paperclip') || u.groups.includes('ai-dev-core') || u.groups.includes('apps-all')
+      isAllowed: (u) => u.isAdmin || u.groups.includes('paperclip') || u.groups.includes('ai') || u.groups.includes('ai-dev-core') || u.groups.includes('apps-all')
     },
     {
       id: 'openhands',
@@ -121,6 +121,15 @@
       category: 'Mail',
       logo: '/portal/icons/snappymail.svg',
       isAllowed: () => true
+    },
+    {
+      id: 'ai',
+      name: 'Firm AI Gateway',
+      url: 'https://ai.rohan.run.place/',
+      subdomain: 'ai.rohan.run.place',
+      category: 'AI Tools',
+      logo: '/portal/icons/opencode.png',
+      isAllowed: (u) => u.isAdmin || u.groups.includes('ai-dev-core') || u.groups.includes('apps-all')
     },
     {
       id: 'opencode',

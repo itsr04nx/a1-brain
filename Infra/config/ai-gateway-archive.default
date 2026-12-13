@@ -1,0 +1,9 @@
+GW_URL="http://100.100.224.19:4000"
+SECRET_FILE="/etc/opencode-gateway-sync.secret"
+HOT_RETENTION_DAYS=30
+SNAPSHOT_IF_EMPTY=1
+FREEZE_HOST="micro-2"
+FREEZE_USER="ubuntu"
+FREEZE_SSH_CONFIG="/home/ubuntu/.ssh/config"
+FREEZE_BASE_DIR="/home/ubuntu/Frozen-Archives/ai-gateway"
+KEEP_SNAPSHOTS=4

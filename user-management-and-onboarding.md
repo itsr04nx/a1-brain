@@ -105,3 +105,7 @@ recovery. See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full runbook.
 - **`ubuntu`**: the only local break-glass account with a local shadow password
   and sudo. Use it only when SSSD/LLDAP is unavailable; it is not an LLDAP user.
 - **`root`**: not reachable by password login; use `sudo` from `ubuntu`.
+
+## Firm AI Gateway Access (`ai.rohan.run.place`)
+- Grant LLDAP group `ai` (or `ai-dev-core` / `admins`) for portal access to `https://ai.rohan.run.place/` and auto-provisioned `user-<username>` virtual Bearer keys.
+- Full usage & API quickstart: [7-ai-agents/ai-gateway-usage-and-api-guide.md](./7-ai-agents/ai-gateway-usage-and-api-guide.md) (`GET https://ai.rohan.run.place/api/guide`).

@@ -18,7 +18,12 @@ The domain `rohan.run.place` resolves to the host's public IP dynamic IP address
 | `webmail.rohan.run.place` | SnappyMail webmail | A/HTTPS | Behind Authelia SSO |
 | `koel.rohan.run.place` | Koel Music Server (micro-2) | A/HTTPS | Native Auth / API |
 | `browser.rohan.run.place` | Browser Session Gateway | A/HTTPS | SSO-Gated per-user Firefox session |
-| `mailpit.rohan.run.place` (optional) | Mail testing | A/HTTPS | Internal use |
+| `mailpit.rohan.run.place` | Mailpit Inbox (`micro-1:8025`) | A/HTTPS | Offloaded to `micro-1` behind Authelia |
+| `ai.rohan.run.place` | Firm AI Gateway (`micro-1:4000`) | A/HTTPS | Free-tier AI router, audit & Portal (LLDAP `ai`) |
+| `jobs.rohan.run.place` | Scheduled Jobs Control (`17172`) | A/HTTPS | Internal + Admin control plane |
+| `status.rohan.run.place` | Uptime Kuma (`3001`) | A/HTTPS | Live service health & email alerts |
+| `paperclip.rohan.run.place` | Paperclip Agent Orchestrator | A/HTTPS | Multi-agent control plane |
+| `ui.rohan.run.place` | RunUI Design System | A/HTTPS | Shared CSS/JS components & favicons |
 
 ### DNSExit CLI Configuration
 - **Default API Key**: `__REDACTED__`

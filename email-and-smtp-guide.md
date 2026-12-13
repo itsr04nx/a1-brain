@@ -77,3 +77,13 @@ When setting up your account in Thunderbird over Tailscale:
 - **Avatar Storage**: Synchronized by `homelab-sync-avatars` from LLDAP into:
   - `/home/ubuntu/Workspace/authelia/data/snappymail/_data_/_default_/avatars/{email}.jpeg`
   - `/home/ubuntu/Workspace/authelia/data/snappymail/_data_/_default_/avatars/{sha1}.jpeg`
+
+---
+
+## 6. Mailpit (`micro-1`) & Unlimited Catch-All Subdomain / Trial Email Strategy
+
+- **Mailpit Location:** Hosted on **`micro-1` (`100.100.224.19`)** on port `1025` (SMTP) and `8025` (UI), proxied at `https://mailpit.rohan.run.place/`. Stores up to `5,000` messages in `/home/ubuntu/mailpit/data/mailpit.db` (`API`: `/api/v1/messages`).
+- **Cloud Firewall Constraint (All 3 Nodes):** `a1` (`130.210.25.74`), `micro-1` (`92.4.81.80`), and `micro-2` (`137.23.46.40`) all reside on `AS31898 Oracle Corporation`, where raw internet port `25/tcp` is blocked.
+- **Recommended Catch-All Architecture (HTTPS 443):**
+  - Rather than direct MX -> port `25` (which OCI drops) or exposing `@rohan.run.place` LLDAP mailboxes to trial-signup anti-abuse flags, terminate MX on **Cloudflare Email Routing** (`* @ <isolated-domain>` catch-all) and use a **Cloudflare Email Worker** to `POST` raw MIME emails over `HTTPS (443)` into Mailpit on `micro-1` (`127.0.0.1:1025`).
+  - Keep `docker-mailserver` (`@rohan.run.place`) strictly LLDAP-backed with `reject_unlisted_recipient`.

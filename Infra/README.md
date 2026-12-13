@@ -140,3 +140,4 @@ Infra/scripts/sync-configs.sh --check   # detect drift
 Infra/scripts/sync-configs.sh           # mirror non-secret configs
 sudo Infra/scripts/backup.sh            # refresh encrypted secret bundle
 ```
+- [AI_GATEWAY_AND_SERVICE_FRAMEWORK.md](./AI_GATEWAY_AND_SERVICE_FRAMEWORK.md) — Firm-wide free-tier AI Gateway (`ai.rohan.run.place` on `micro-1`), dynamic catalog/agent sync, Paperclip routing, LLDAP/Authelia RBAC & Uptime Kuma alerts.
