@@ -40,6 +40,7 @@
   - `hr@rohan.run.place` — Jennifer Walters (Head of People)
   - `george@rohan.run.place` — George (Software Engineer)
   - `it@rohan.run.place` — Michael O'Connor (IT Administrator; alias: `it-agent@rohan.run.place`)
+  - `it-lead@rohan.run.place` — Priya Raghavan (Senior IT Operations Lead — incident oversight; does not remediate)
   - `it-admin-agent@rohan.run.place` — IT Admin Agent (Security & Hardening)
   - `it-operations-agent@rohan.run.place` — IT Operations Agent (DevOps)
   - `infra-maintenance-agent@rohan.run.place` — Infra Maintenance Agent (Patching & Maintenance)
