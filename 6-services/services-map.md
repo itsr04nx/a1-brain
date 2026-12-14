@@ -1,5 +1,11 @@
 # Services Access Map
 
+> **Quick inventory.** For deeper, modular runbooks see
+> [service runbooks index](README.md): [Authelia/SSO](authelia/README.md),
+> [Mail](mail/README.md), [Monitoring](monitoring/README.md).
+> Shared topology and failure signatures:
+> [domain knowledge](../7-ai-agents/domain-knowledge/README.md).
+
 ## Web Services (HTTPS - Port 443)
 
 | Subdomain | Backend Service | Upstream / Port | Auth Policy | Notes |
@@ -13,6 +19,8 @@
 | `opencode.rohan.run.place` | OpenCode Workspace Web | Per-user `49375–49377` / `ff-*` `:4096` | SSO | Inside Selkies desktop workspace |
 | `opencode-host.rohan.run.place` | Host OpenCode IDE | `127.0.0.1:4096` | Admin SSO | `WorkingDirectory=/home/ubuntu/Workspace`, `snapshots: false` |
 | `jobs.rohan.run.place` | Scheduled Jobs & Audit | `172.18.0.1:17172` | Internal + Admins | Controls systemd timers incl. `homelab-ai-gateway-log-archive` |
+| *(internal)* `172.30.0.1:17175` | Alert Ingest → IT Admin Agent | `homelab-alert-ingest.service` | Token (`X-Alert-Token`) | Kuma + Netdata webhooks → Paperclip `[ALERT]` tasks; see `7-ai-agents/alerting-and-incident-response.md` |
+| `db.rohan.run.place` | Firm DB Explorer (DBA) | `172.18.0.1:17174` | 2FA (`admins`, `dba`) | Autodiscovers cluster SQLite/PG/Redis/BoltDB + audited SQL/CLI console |
 | `status.rohan.run.place` | Uptime Kuma | `172.30.0.6:3001` | Public / Bypass | Email alerts via `Homelab Email Alerts` |
 | `ui.rohan.run.place` | RunUI Design System | Static Nginx | Public static | `/home/ubuntu/Workspace/run-ui` (`run-ui.css`, `run-ui.js`, favicons) |
 | `koel.rohan.run.place` | Koel Music (`micro-2`) | `100.107.161.3:8000` | 1FA (`koel`) | Hosted on `micro-2` |
@@ -32,3 +40,47 @@
 | **SnappyMail** | `a1` | `8888` | Webmail frontend client |
 
 *For SMTP, port 25 restrictions, and catch-all subdomain architecture, see [email-and-smtp-guide.md](file:///home/ubuntu/Memory/email-and-smtp-guide.md).*
+
+---
+
+## Cluster Compute & Cross-Node Network Topology
+
+All three Oracle Cloud hosts communicate via both the **OCI VCN private LAN (`10.0.0.0/24`)** and the **Tailscale mesh (`100.64.0.0/10`)**:
+
+| Node | Public IP | OCI VCN IP | Tailscale IP | Hardware | Key Exposed Ports (Internal / Tailscale) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`a1` (`a1-agent`)** | `130.210.25.74` | `10.0.0.105` (`enp0s6`) | `100.72.142.64` | `aarch64`, 2 vCPU, 11 GiB RAM, 96 GB | `80/443` Nginx, `25/465/587/993` Mail, `172.30.0.7:3100` Paperclip, `172.30.0.4:8080` Docs API, `172.18.0.1:17172` Jobs |
+| **`micro-1`** | `92.4.81.80` | `10.0.0.230` (`ens3`) | `100.100.224.19` | `x86_64`, 2 vCPU, 951 MiB RAM, 48 GB | `100.100.224.19:4000` AI Gateway, `:1025/:8025` Mailpit, `:2375` Docker Proxy |
+| **`micro-2`** | `137.23.46.40` | `10.0.0.203` (`ens3`) | `100.107.161.3` | `x86_64`, 2 vCPU, 951 MiB RAM, 48 GB | `:8000` Koel Music, `100.107.161.3:2375` Docker Proxy, `/home/ubuntu/Frozen-Archives/ai-gateway/` |
+
+### Docker Bridge IP Allocations on `a1`
+
+- **`browser-net` (`172.30.0.0/24`, gw `172.30.0.1`)**:
+  - `172.30.0.2` `authelia-nginx`
+  - `172.30.0.3` `squid` (`:3128`)
+  - `172.30.0.4` `browser-gateway` (`:8080` — Docs API & MyApps)
+  - `172.30.0.5` `adguard` (`:53`)
+  - `172.30.0.6` `uptime-kuma` (`:3001`)
+  - `172.30.0.7` `paperclip` (`:3100`)
+  - `172.30.0.8` `netdata` (`:19999`)
+  - `172.30.0.11` `ff-rohan` (`:3000/:3001`)
+- **`authelia_default` (`172.18.0.0/16`, gw `172.18.0.1`)**:
+  - `172.18.0.2` `authelia` (`:9091`)
+  - `172.18.0.4` `authelia-nginx` (`:80/:443`)
+  - `172.18.0.5` `authelia-redis` (`:6379`)
+  - `172.18.0.6` `mailserver` (`:25/:465/:587/:993`)
+  - `172.18.0.7` `lldap` (`:3890/:17170`)
+  - `172.18.0.8` `snappymail` (`:8888`)
+  - `172.18.0.9` `browser-gateway`
+  - `172.18.0.10` `portainer` (`:9000`)
+  - `172.18.0.11` `uptime-kuma`
+  - `172.18.0.12` `paperclip`
+
+For full topology diagram & cross-node data flows, see [0-overview/homelab-overview.md](../0-overview/homelab-overview.md).
+
+**Service runbooks:** [Authelia / ingress / SSO](authelia/README.md) · [Mail stack](mail/README.md) · [Monitoring](monitoring/README.md).
+
+**Alerting & incident mail:** Uptime Kuma (all monitors) and Netdata post to `homelab-alert-ingest`
+(`172.30.0.1:17175`), which opens an `[ALERT]` task for the IT Admin Agent. Human administrators
+are notified via the alias **`it-alerts@rohan.run.place`** → `admin@`, `rohan@`, `jatin@`, `nargis@`,
+`sadik@`, `soham@`, `sohamp@`, `rohanp@`, `jack.r@`, `it@`.
