@@ -41,7 +41,8 @@
 - **Container Name**: `ai-gateway` on `micro-1` (`100.100.224.19`)
 - **Memory Limit / Logging**: `256m` RAM limit; `json-file` `15m` x `3` rotation
 - **Volumes**: `./data:/data` (`gateway.db` SQLite), `./app:/app`
-- **Exposed Ports**: `100.100.224.19:4000` -> proxied at `https://ai.rohan.run.place/`
+- **Exposed Ports**: `100.100.224.19:4000` -> proxied at `https://ai.rohan.run.place/` (`/v1` OpenAI API + Parallel Search MCP `web_search`)
+- **Runbook**: [../6-services/ai-gateway/README.md](../6-services/ai-gateway/README.md)
 
 ### Service: `snappymail`
 - **Image**: `djmaze/snappymail:latest`

@@ -1,8 +1,9 @@
 # Services Access Map
 
 > **Quick inventory.** For deeper, modular runbooks see
-> [service runbooks index](README.md): [Authelia/SSO](authelia/README.md),
-> [Mail](mail/README.md), [Monitoring](monitoring/README.md).
+> [service runbooks index](README.md): [AI Gateway](ai-gateway/README.md),
+> [Authelia/SSO](authelia/README.md), [Mail](mail/README.md),
+> [Monitoring](monitoring/README.md).
 > Shared topology and failure signatures:
 > [domain knowledge](../7-ai-agents/domain-knowledge/README.md).
 
@@ -11,7 +12,7 @@
 | Subdomain | Backend Service | Upstream / Port | Auth Policy | Notes |
 |---|---|---|---|---|
 | `auth.rohan.run.place` | Authelia Portal & OIDC | `authelia:9091` | Bypass | Main login portal & tile launcher |
-| `ai.rohan.run.place` | Firm AI Gateway (`micro-1`) | `100.100.224.19:4000` | 2FA (`ai`, `ai-dev-core`, `admins`) + `/v1/*` Bearer | `/health`, `/v1`, `/api/guide`, `/favicon.*` public |
+| `ai.rohan.run.place` | [Firm AI Gateway](ai-gateway/README.md) (`micro-1`) | `100.100.224.19:4000` | 2FA (`ai`, `ai-dev-core`, `admins`) + `/v1/*` Bearer | `/health`, `/v1`, `/v1/responses`, `/v1/tools/*` (Parallel Search MCP) |
 | `paperclip.rohan.run.place` | Paperclip AI Orchestrator | `172.30.0.7:3100` | Admin / SSO | Uses `opencode-paperclip` -> `firm-gateway` |
 | `mail.rohan.run.place` / `webmail.*` | SnappyMail Webmail | `snappymail:8888` | 1FA | Connected to LLDAP `mailserver` |
 | `mailpit.rohan.run.place` | Mailpit Inbox (`micro-1`) | `100.100.224.19:8025` | Admins / `mailpit` | SMTP on `100.100.224.19:1025` |
@@ -39,7 +40,7 @@
 | **Mailpit** | `micro-1` (`100.100.224.19`) | `1025` (SMTP), `8025` (UI) | Alert/dev SMTP sink & catch-all web inbox |
 | **SnappyMail** | `a1` | `8888` | Webmail frontend client |
 
-*For SMTP, port 25 restrictions, and catch-all subdomain architecture, see [email-and-smtp-guide.md](file:///home/ubuntu/Memory/email-and-smtp-guide.md).*
+*For SMTP, port 25 restrictions, and catch-all subdomain architecture, see [email-and-smtp-guide.md](../email-and-smtp-guide.md).*
 
 ---
 

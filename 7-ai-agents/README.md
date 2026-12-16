@@ -34,6 +34,7 @@ All AI agents (host, Docker containers, Paperclip agents, and Selkies workspaces
 - `../email-and-smtp-guide.md` — Standard corporate email sending (`firm-mail`), active agent addresses/aliases, Mailpit, and SMTP troubleshooting.
 - `../0-overview/homelab-overview.md` — Multi-node (`a1`, `micro-1`, `micro-2`) compute, IP, and network topology map.
 - `../Infra/AI_GATEWAY_AND_SERVICE_FRAMEWORK.md` — Firm AI Gateway (`https://ai.rohan.run.place/`), virtual routing tiers (`firm/auto`, `firm/coding`, `firm/fast`, `firm/reasoning`, `firm/vision`), and Paperclip integration.
-- [Firm AI Gateway API & Agent Usage Guide](./ai-gateway-usage-and-api-guide.md) — Endpoint URLs, virtual keys, tier routing, `curl`/Python examples, and audit headers.
+- [Firm AI Gateway API & Agent Usage Guide](./ai-gateway-usage-and-api-guide.md) — Endpoint URLs (`/v1/chat/completions`, `/v1/responses`), virtual keys, built-in `web_search` tool examples, and audit headers.
+- [Internal & External Web Search & Fetch API](./web-search-and-fetch-api.md) — Zero-key internal search (`http://internal/api/search`, `firm-search`) & external `ai.rohan.run.place/v1` `web_search` backed by **Parallel Search MCP**.
+- [Firm AI Gateway Service Runbook](../6-services/ai-gateway/README.md) — Modular operational docs ([architecture](../6-services/ai-gateway/architecture.md), [OpenAI API & tools](../6-services/ai-gateway/openai-api-and-tools.md), [Parallel Search MCP](../6-services/ai-gateway/web-search-mcp.md), [troubleshooting](../6-services/ai-gateway/troubleshooting.md)).
 - [Agent API Access & SSO Gateway](./agent-api-access-and-sso-gateway.md) — Internal Docs API & gateway authentication details.
-- [Internal Web Search & Fetch API](./web-search-and-fetch-api.md) — Keyless firm-wide web search (`http://internal/api/search`, `firm-search`) & URL Markdown fetch (`http://internal/api/fetch`, `firm-fetch`) backed by DeepSeek Search.

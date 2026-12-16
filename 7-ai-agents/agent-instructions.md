@@ -52,13 +52,13 @@
   - **NEVER** read stale legacy Paperclip folders under `/home/rohan/.paperclip/`; live Paperclip runs from `/home/ubuntu/Workspace/paperclip/` (`http://172.30.0.7:3100`).
 
 ## 3. Model Selection, AI Gateway & Cost Policy
-- **Route via Firm AI Gateway (`https://ai.rohan.run.place/v1` / `http://100.100.224.19:4000/v1`)** so errors and rate limits automatically fail over across free providers (full guide: `7-ai-agents/ai-gateway-usage-and-api-guide.md`, live JSON ref: `GET http://100.100.224.19:4000/api/guide`):
+- **Route via Firm AI Gateway (`https://ai.rohan.run.place/v1` / `http://100.100.224.19:4000/v1`)** so errors and rate limits automatically fail over across free providers (full guide: [ai-gateway-usage-and-api-guide.md](ai-gateway-usage-and-api-guide.md), runbook: [../6-services/ai-gateway/README.md](../6-services/ai-gateway/README.md), live JSON ref: `GET http://100.100.224.19:4000/api/guide`):
   - **Coding:** `firm-gateway/firm/coding`
   - **Fast / Triage / Heartbeats:** `firm-gateway/firm/fast`
   - **Reasoning / Architecture:** `firm-gateway/firm/reasoning`
   - **Vision / Multimodal:** `firm-gateway/firm/vision`
   - **Balanced Default:** `firm-gateway/firm/auto`
-- Every `firm/*` tier strictly uses `bash` free-tier routes (`is_free=1`) across Groq, OpenRouter `:free`, Cloudflare Workers AI, and Z.AI Flash.
+- Every `firm/*` tier strictly uses `$0` free-tier routes (`is_free=1`) across Groq, OpenRouter `:free`, Cloudflare Workers AI, and Z.AI Flash.
 - Paid / credit-backed providers (`console-google/*`, `console-deepseek/*`, `console-cerebras/*`, `console-ollama-cloud-*`, paid `console-openrouter/*`) are disabled by default and reserved for explicit opt-in use only.
 
 ## 4. Cloudflare Tooling
@@ -161,9 +161,10 @@ not treat an oversight comment as a new incident. **If a run would repeat work a
 recorded, stop and comment the new evidence instead of re-running.** One run should
 leave an issue in a named state (investigating / blocked+ask / fixed+verified / closed).
 
-## 12. Internal Web Search & Web Fetch (Keyless, Free Firm-Wide)
-- Do **not** ask for search API keys or scrape sites blindly with `curl`. Use the internal zero-key endpoints backed by DeepSeek Search (`web-search-and-fetch-api.md`):
+## 12. Web Search & Web Fetch (Parallel Search MCP, Free Firm-Wide)
+- Do **not** ask for search API keys or scrape sites blindly with `curl`. Use the gateway's zero-key search/fetch endpoints backed by **Parallel Search MCP** ([web-search-and-fetch-api.md](web-search-and-fetch-api.md), runbook: [../6-services/ai-gateway/web-search-mcp.md](../6-services/ai-gateway/web-search-mcp.md)):
   - **CLI (on `a1`):** `firm-search "query" [-n 5] [--content] [--json]` and `firm-fetch "https://..."`
   - **HTTP (Host/Selkies):** `http://internal/api/search?q=...` / `http://internal/api/fetch?url=...`
   - **HTTP (Docker `browser-net`):** `http://172.30.0.4:8080/api/search` / `http://172.30.0.4:8080/api/fetch`
   - **HTTP (Tailscale):** `http://100.100.224.19:4000/v1/tools/search` / `/v1/tools/fetch`
+  - **Public OpenAI API (`ai.rohan.run.place/v1`):** pass `tools: [{"type": "web_search"}]` to `/v1/chat/completions` or `/v1/responses`, or call `/v1/tools/web_search` with a `sk-firm-*` Bearer token.

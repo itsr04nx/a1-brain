@@ -175,3 +175,13 @@ sends a one-time token by email and writes the new password directly to LLDAP,
 which SSSD then serves to Linux, SSO, and mail.
 
 See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full recovery runbook.
+
+---
+
+## Firm AI Gateway (`ai.rohan.run.place`)
+
+- Proxies `https://ai.rohan.run.place/` on `a1` to `http://100.100.224.19:4000` (`micro-1` over Tailscale).
+- Public / Bearer-authenticated endpoints bypass Authelia (`location = /health`, `= /api/guide`, `= /v1`, `location /v1/`, `= /favicon.ico`, `= /favicon.svg`).
+- `location = /v1` and `location /v1/` set `proxy_intercept_errors off;` so OpenAI SDK clients receive JSON `401`/`429`/`502` responses rather than Authelia `302` redirects or HTML error pages.
+- RunUI portal (`location /`) enforces Authelia `two_factor` (`admins`, `ai`, `ai-dev-core`, `service-accounts`, `agents`, `apps-all`).
+- See [../6-services/ai-gateway/architecture.md](../6-services/ai-gateway/architecture.md) and [../6-services/authelia/ingress-nginx.md](../6-services/authelia/ingress-nginx.md).

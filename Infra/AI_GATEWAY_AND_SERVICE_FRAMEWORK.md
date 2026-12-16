@@ -2,7 +2,8 @@
 
 > **Service URL (Firm-Wide):** <https://ai.rohan.run.place/>  
 > **Internal Short-Name:** `https://ai/` (`browser-gateway` DNS & gotos)  
-> **Public OpenAI Base URL:** `https://ai.rohan.run.place/v1` (virtual Bearer key auth)  
+> **Public OpenAI Base URL:** `https://ai.rohan.run.place/v1` (virtual Bearer key auth + native `web_search`)  
+> **Modular Service Runbook:** [../6-services/ai-gateway/README.md](../6-services/ai-gateway/README.md) · [../7-ai-agents/web-search-and-fetch-api.md](../7-ai-agents/web-search-and-fetch-api.md)  
 > **Internal Mesh API:** `http://100.100.224.19:4000/v1` (Tailscale `micro-1`)  
 > **In-API Quickstart:** `GET https://ai.rohan.run.place/v1` or `GET https://ai.rohan.run.place/api/guide`  
 > **Host:** `micro-1` (`100.100.224.19`, `x86_64`, container `ai-gateway`, `256m` RAM limit, `15m x 3` log cap)  
