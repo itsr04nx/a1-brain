@@ -189,3 +189,33 @@ Example output:
     - OpenHands:                       ALLOWED (Member of developers)
     - User Admin (user.rohan.run.place): DENIED (Restricted to Admins)
 ```
+---
+
+## 8. Explicit Application Groups & 1FA Exception
+
+Every app and service has an explicit `app-*` LLDAP group (alongside legacy groups kept for existing automation and users), and 2FA exemptions use `sso-1fa-no-2fa-exception` so group intent is unambiguous in LLDAP and Authelia:
+
+| Group Name | App / Service / Purpose |
+| :--- | :--- |
+| `sso-1fa-no-2fa-exception` | Allows 1FA (password-only, no 2FA) login across a user's authorized apps |
+| `app-ai-gateway` | Firm AI Gateway (`ai.rohan.run.place`) |
+| `app-myai` | MyAI (`myai.rohan.run.place`) |
+| `app-myapps` | MyApps Portal (`myapps.rohan.run.place`) |
+| `app-browser` | Cloud Browser (`browser.rohan.run.place`) |
+| `app-webmail` | SnappyMail Webmail (`mail.rohan.run.place`, `webmail.rohan.run.place`) |
+| `app-mailpit` | Mailpit Testing (`mailpit.rohan.run.place`) |
+| `app-koel` | Koel Music (`koel.rohan.run.place`) |
+| `app-paperclip` | Paperclip AI Orchestrator (`paperclip.rohan.run.place`) |
+| `app-opencode` | OpenCode IDE (`opencode.rohan.run.place`) |
+| `app-opencode-host` | OpenCode Host (`opencode-host.rohan.run.place`) |
+| `app-openhands` | OpenHands AI (`openhands.rohan.run.place`) |
+| `app-db-explorer` | Firm DB Explorer (`db.rohan.run.place`) |
+| `app-incidents` | Firm Incident Viewer (`incidents.rohan.run.place`) |
+| `app-internal-hub` | Internal Homelab Hub (`internal.rohan.run.place`) |
+| `app-gotos` | DNS & Gotos (`goto.rohan.run.place`) |
+| `app-jobs` | Scheduled Jobs & Audit (`jobs.rohan.run.place`) |
+| `app-metrics` | Cluster Metrics (`metrics.rohan.run.place`) |
+| `app-firewall` | Firewall & Traffic Limiter (`firewall.rohan.run.place`) |
+| `app-portainer` | Portainer CE (`portainer.rohan.run.place`) |
+| `app-cockpit` | Cockpit Console (`cockpit.rohan.run.place`) |
+| `app-user-directory` | LLDAP User Directory (`user.rohan.run.place`, `users.rohan.run.place`) |
