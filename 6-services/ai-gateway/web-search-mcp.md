@@ -4,8 +4,10 @@
 > **Parent:** [README.md](README.md) · **Consumer guide:** [../../7-ai-agents/web-search-and-fetch-api.md](../../7-ai-agents/web-search-and-fetch-api.md)
 
 All Firm AI Gateway search and page-extraction tools use the free **Parallel Search MCP**
-server (`https://search.parallel.ai/mcp`) over Streamable HTTP JSON-RPC (`2024-11-05`).
-No search API key is required.
+server (`https://search.parallel.ai/mcp`) over Streamable HTTP JSON-RPC (`2024-11-05`) as the
+primary `$0` provider, with automatic failover to **DeepSeek Tools API** (`https://api.deepseek.com/v1/tools`)
+whenever Parallel Search is rate-limited (`429`) or unavailable (`5xx`/timeout).
+No client search API key is required.
 
 ## MCP Session & Call Lifecycle
 
@@ -13,11 +15,15 @@ No search API key is required.
 2. `_parallel_mcp_call()` accepts both `application/json` and `text/event-stream` MCP responses (`_parse_mcp_jsonrpc()`).
 3. `_parallel_session_id_for()` derives a deterministic daily 32-char hex `session_id` per caller (`firm-gw:<key_id>:<YYYY-MM-DD>`) unless an explicit `session_id` is passed.
 
-## Caching, Rate Limits & Auditing
+## Failover Rollover, Caching & Auditing
 
-- **SQLite cache (`search_cache`):** Caches normalized search and fetch JSON by SHA-256 of `(kind, args, meta)` for `SEARCH_CACHE_TTL_SEC` (`900s`). Cache hits return `X-Firm-Cache: HIT` and `latency_ms: 1`.
+- **Automatic Rollover (`_parallel_tool_cached()` -> `_deepseek_tool_fallback()`):**
+  - Parallel Search MCP is always tried first unless `_parallel_search_health["cooldown_until"]` is active.
+  - On `HTTP 429`, Parallel enters exponential cooldown (`120s`, `240s`, `480s`, max `600s`); on `5xx`/network failure, cooldown is `min(120, 30 * failures)` seconds.
+  - During failure or active cooldown, requests automatically roll over to `https://api.deepseek.com/v1/tools/{search,fetch}` (using gateway `DEEPSEEK_API_KEY` from `/home/ubuntu/ai-gateway/.env`) and return `x_firm_search.provider = "deepseek"`, `x_firm_search.fallback = true`, and headers `X-Firm-Search-Provider: deepseek`, `X-Firm-Search-Fallbacks: 1`.
+- **SQLite cache (`search_cache`):** Caches normalized search and fetch JSON (both primary and fallback results) by SHA-256 of `(kind, args, meta)` for `SEARCH_CACHE_TTL_SEC` (`900s`). Cache hits return `X-Firm-Cache: HIT` and `latency_ms: 1`.
 - **Rate limit:** `min(key_rpm, 60)` RPM per caller (`tool:<key_id>`).
-- **Audit logging (`request_logs`):** Logs live calls under `provider_id = "parallel-search"`, `requested_model = "firm/search"` or `"firm/fetch"`, and `upstream_model = "parallel-mcp-web_search"` or `"parallel-mcp-web_fetch"`.
+- **Audit logging (`request_logs`):** Primary calls log under `provider_id = "parallel-search"` (`parallel-mcp-web_search` / `parallel-mcp-web_fetch`); rollover calls log under `provider_id = "console-deepseek"` (`deepseek-tools-search` / `deepseek-tools-fetch`, `fallback_count = 1`).
 
 ## Gateway REST Endpoints
 

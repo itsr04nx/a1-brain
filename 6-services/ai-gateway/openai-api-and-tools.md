@@ -31,10 +31,10 @@
 Execution flow (`_run_chat_with_web_search()`):
 
 1. Preserves any client-side `type: "function"` tools in `user_tools` (aliasing internal tools to `__firm_web_search` / `__firm_web_fetch` only on name collision).
-2. Attaches Parallel Search `web_search` and `web_fetch` function schemas plus `user_location` hint (if provided in `web_search_options`).
+2. Attaches `web_search` and `web_fetch` function schemas (backed by Parallel Search MCP primary with automatic DeepSeek Tools failover) plus `user_location` hint (if provided in `web_search_options`).
 3. Runs up to `max_rounds = 4` tool-calling turns via `_call_upstream_chat_once()`, executing MCP calls concurrently via `asyncio.gather()`.
 4. Trims returned search results (top 5 results, 2 excerpts x 450 chars, 8000-char tool payload cap) so follow-up turns stay within tight ITPM limits (e.g. Groq 7000 ITPM).
-5. Attaches OpenAI `url_citation` annotations on `choices[0].message.annotations`, `x_firm_search`, `x_firm_gateway`, and `X-Firm-*` headers (emitting SSE chunks via `_stream_synthetic_chat_completion()` if `stream: true`).
+5. Attaches OpenAI `url_citation` annotations on `choices[0].message.annotations`, `x_firm_search` (`provider`, `fallbacks`), `x_firm_gateway`, and `X-Firm-Search-Provider` / `X-Firm-Search-Fallbacks` headers (emitting SSE chunks via `_stream_synthetic_chat_completion()` if `stream: true`).
 
 ## Provider Schema Compatibility Middleware
 

@@ -6,7 +6,8 @@
 All firm users, Selkies workspaces, containers, and external API clients can search the
 live web and extract clean page content **with zero search API keys required**, backed
 by the Firm AI Gateway's **Parallel Search MCP** integration (`https://search.parallel.ai/mcp`,
-`$0` free tier) with a 15-minute SQLite response cache and 60 RPM rate-limit protection.
+`$0` free tier primary) with **automatic failover to DeepSeek Tools API** (`https://api.deepseek.com/v1/tools`)
+when Parallel is rate-limited (`429`) or unavailable, plus a 15-minute SQLite response cache and 60 RPM rate-limit protection.
 
 ## 1. Endpoints
 
@@ -62,5 +63,5 @@ curl -sS -X POST https://ai.rohan.run.place/v1/tools/fetch   -H "Content-Type: a
 ## 5. Parameters & Response Fields
 
 - **Search inputs:** `query` / `q` (string), `search_queries` (list of up to 5 concise queries), `objective` / `ori_question` (string), `count` (`1–50`, default `10`), `need_content` (bool), `session_id` (optional 32+ char hex).
-- **Search response (`200 OK`):** `search_id`, `results[]` (`title`, `url`, `site_name`, `publish_date`, `rerank_score`, `snippet`, `summary`, `excerpts`, `content`), and `x_firm_search` (`cached`, `provider: "parallel-search"`, `latency_ms`, `caller`, `search_id`).
+- **Search response (`200 OK`):** `search_id`, `results[]` (`title`, `url`, `site_name`, `publish_date`, `rerank_score`, `snippet`, `summary`, `excerpts`, `content`), and `x_firm_search` (`cached`, `provider`: `"parallel-search"` or `"deepseek"`, `fallback`, `latency_ms`, `caller`).
 - **Fetch response (`200 OK`):** `url`, `title`, `publish_date`, `content`, `excerpts`, `extract_id`, `results[]`, and `x_firm_search`.

@@ -116,7 +116,7 @@ Every gateway response includes headers identifying the exact upstream route use
 - `X-Firm-Provider` (e.g. `console-groq`, `console-z-ai`)
 - `X-Firm-Model` (e.g. `qwen/qwen3.8-27b`)
 - `X-Firm-Fallbacks` (`0` if primary succeeded, `>0` on auto-failover)
-- `X-Firm-Search-Provider` (`parallel-search` when `web_search` ran)
+- `X-Firm-Search-Provider` & `X-Firm-Search-Fallbacks` (`parallel-search` primary; rolls over to `deepseek` if rate-limited)
 
 Hot logs stay queryable for **30 days** on `micro-1` (`GET /api/audit?hours=24&include_probes=0`
 or `format=csv`); weekly job `homelab-ai-gateway-log-archive.timer` (`https://jobs.rohan.run.place/`)

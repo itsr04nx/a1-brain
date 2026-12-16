@@ -162,7 +162,7 @@ recorded, stop and comment the new evidence instead of re-running.** One run sho
 leave an issue in a named state (investigating / blocked+ask / fixed+verified / closed).
 
 ## 12. Web Search & Web Fetch (Parallel Search MCP, Free Firm-Wide)
-- Do **not** ask for search API keys or scrape sites blindly with `curl`. Use the gateway's zero-key search/fetch endpoints backed by **Parallel Search MCP** ([web-search-and-fetch-api.md](web-search-and-fetch-api.md), runbook: [../6-services/ai-gateway/web-search-mcp.md](../6-services/ai-gateway/web-search-mcp.md)):
+- Do **not** ask for search API keys or scrape sites blindly with `curl`. Use the gateway's zero-key search/fetch endpoints backed by **Parallel Search MCP** (primary `$0`) with automatic **DeepSeek Tools** failover ([web-search-and-fetch-api.md](web-search-and-fetch-api.md), runbook: [../6-services/ai-gateway/web-search-mcp.md](../6-services/ai-gateway/web-search-mcp.md)):
   - **CLI (on `a1`):** `firm-search "query" [-n 5] [--content] [--json]` and `firm-fetch "https://..."`
   - **HTTP (Host/Selkies):** `http://internal/api/search?q=...` / `http://internal/api/fetch?url=...`
   - **HTTP (Docker `browser-net`):** `http://172.30.0.4:8080/api/search` / `http://172.30.0.4:8080/api/fetch`
