@@ -96,6 +96,7 @@
 | Koel Music | `koel.rohan.run.place` | `micro-2` (`100.107.161.3:8000`) | 1FA (`koel`) |
 | Cockpit / Portainer / Firewall | `cockpit.*`, `portainer.*`, `firewall.*` | Host / Docker / AdGuard | Admin SSO |
 | RunUI Design System | `ui.rohan.run.place` | Nginx static (`/home/ubuntu/Workspace/run-ui`) | Public static CSS/JS |
+| Repo Explorer (GitHub UI) | `repo.rohan.run.place` | `172.18.0.1:17178` (`homelab-repo-explorer`) | 2FA (`admins`, `ai-dev-core`, `apps-all`, `app-repo`) |
 
 ## Documentation References
 - [`6-services/services-map.md`](../6-services/services-map.md) — Services, Docker bridge container IPs & routing map

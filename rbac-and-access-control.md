@@ -219,3 +219,4 @@ Every app and service has an explicit `app-*` LLDAP group (alongside legacy grou
 | `app-portainer` | Portainer CE (`portainer.rohan.run.place`) |
 | `app-cockpit` | Cockpit Console (`cockpit.rohan.run.place`) |
 | `app-user-directory` | LLDAP User Directory (`user.rohan.run.place`, `users.rohan.run.place`) |
+| `app-repo` | Homelab Repo Explorer (`repo.rohan.run.place`) |
