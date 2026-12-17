@@ -87,3 +87,62 @@ When setting up your account in Thunderbird over Tailscale:
 - **Recommended Catch-All Architecture (HTTPS 443):**
   - Rather than direct MX -> port `25` (which OCI drops) or exposing `@rohan.run.place` LLDAP mailboxes to trial-signup anti-abuse flags, terminate MX on **Cloudflare Email Routing** (`* @ <isolated-domain>` catch-all) and use a **Cloudflare Email Worker** to `POST` raw MIME emails over `HTTPS (443)` into Mailpit on `micro-1` (`127.0.0.1:1025`).
   - Keep `docker-mailserver` (`@rohan.run.place`) strictly LLDAP-backed with `reject_unlisted_recipient`.
+
+---
+
+## 7. Standard Way to Send & Handle Mail from AI Agents (`firm-mail` & Mail Bridge)
+
+AI agents across the firm (both Paperclip agents and host OpenCode/CLI sessions) have a **single standard CLI**: `/usr/local/bin/firm-mail`.
+
+### Architecture
+- **Inbound Mail Bridge (`homelab-agent-mail-bridge.service`)**: Polls every Paperclip agent's Dovecot IMAP mailbox (`127.0.0.1:993`, master user `firm-bridge`) every 10 seconds, saves attachments under `/home/paperclip/mail-attachments/<agent>/`, and creates or threads `[Email]` issues in Paperclip (`http://172.30.0.7:3100`).
+- **Paperclip Agent Runtime (group `paperclip`)**: Has read/reply/send access via `firm-mail`:
+  ```bash
+  firm-mail whoami
+  firm-mail inbox --unread --limit 20
+  firm-mail read <uid>
+  firm-mail reply <uid> --body "Response text" [--attach /path/to/file] [--reply-all]
+  firm-mail send --to colleague@rohan.run.place --subject "..." --body "..." [--attach /path/to/file]
+  ```
+- **Host / OpenCode CLI Sessions (`admin`, `rohan`, `ubuntu`, `opc`)**: Host users do not have read access to `/etc/firm-mail/config.json` credentials. When a non-privileged user runs `firm-mail send`, it invokes `sudo -n /usr/local/sbin/firm-mail-host-send`, which:
+  1. Maps `SUDO_USER` strictly to their corporate `@rohan.run.place` address (`admin`/`ubuntu`/`opc` -> `admin@rohan.run.place`, `rohan` -> `rohan@rohan.run.place`).
+  2. Drops privileges to the caller's UID/GID while reading `--body-file` / `--attach` files so host users cannot read restricted root files.
+  3. Submits over authenticated **SMTPS (`127.0.0.1:465`)**, printing JSON telemetry and failing non-zero on any SMTP error.
+- **Standard Host Command:**
+  ```bash
+  firm-mail send --to it-admin-agent@rohan.run.place --subject "Report" --body-file /tmp/report.md --attach /tmp/report.md
+  ```
+
+### Active Agent Addresses & Aliases (`postfix-virtual.cf`)
+- `ceo@rohan.run.place` (aliases: `elizabeth@`, `elizabeth-sinclair@`) -> Elizabeth Sinclair
+- `hr@rohan.run.place` (aliases: `jennifer@`, `jennifer-walters@`) -> Jennifer Walters
+- `it@rohan.run.place` (aliases: `michael@`, `michael-o-connor@`, `it-agent@`) -> Michael O'Connor
+- `george@rohan.run.place` -> George
+- `it-admin-agent@rohan.run.place` -> IT Admin Agent
+- `it-operations-agent@rohan.run.place` -> IT Operations Agent
+- `infra-maintenance-agent@rohan.run.place` -> Infra Maintenance Agent
+- `user-onboarding-agent@rohan.run.place` -> User Onboarding Agent
+
+### Direct Python SMTPS Fallback (Automated Services)
+For standalone Python bots without `firm-mail`, authenticate to **SMTPS `465`** (never plaintext port `25` and **never** `/usr/bin/mailmail3`, which ignores `-s` and exits `0` silently on STARTTLS errors):
+```python
+import smtplib, ssl
+from email.message import EmailMessage
+
+msg = EmailMessage()
+msg["From"], msg["To"], msg["Subject"] = "admin@rohan.run.place", "it-admin-agent@rohan.run.place", "Alert"
+msg.set_content("Body text")
+ctx = ssl.create_default_context()
+with smtplib.SMTP_SSL("127.0.0.1", 465, context=ctx) as s:
+    s.login(smtp_user, smtp_pass)
+    s.send_message(msg)
+```
+
+### Professional Email Formatting & Tone Standard
+- `firm-mail` (`firm_mail_lib.format_markdown_email_html`) automatically converts standard Markdown (`###` headings, `- ` bullets, **bold**, inline `code`) into polished `multipart/alternative` corporate HTML + plain-text emails with a clean `Rohan Run Place` header, ticket badge (`ROH-XX`), and standardized signature.
+- Every AI agent must structure outbound emails and replies professionally:
+  1. Salutation (`Hi <Name>,` / `Hello <Team>,`),
+  2. Executive summary / resolution status up front,
+  3. Structured Markdown headings & bulleted findings/verification evidence (no raw JSON dumps),
+  4. Polite sign-off (`Best regards,` + Name, Role, and `@rohan.run.place` email).
+- **Mailpit BCC Mirroring (`always_bcc`):** Postfix inside `mailserver` mirrors all inbound/outbound messages (`mailpit.internal`) directly to `micro-1` (`smtp:[100.100.224.19]:1025`) in `user-patches.sh`.

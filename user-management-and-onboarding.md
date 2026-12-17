@@ -109,3 +109,8 @@ recovery. See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full runbook.
 ## Firm AI Gateway Access (`ai.rohan.run.place`)
 - Grant LLDAP group `ai` (or `ai-dev-core` / `admins`) for portal access to `https://ai.rohan.run.place/` and auto-provisioned `user-<username>` virtual Bearer keys.
 - Full usage & API quickstart: [7-ai-agents/ai-gateway-usage-and-api-guide.md](./7-ai-agents/ai-gateway-usage-and-api-guide.md) (`GET https://ai.rohan.run.place/api/guide`).
+
+## LLDAP User Schema Custom Attributes
+- **`role`** (`String`, visible, editable): Official job title / role displayed under the user's name across the firm's SSO header badges (`portal`, `whoami`, `db`, `ai`, `jobs`, `ui`). Always seed `role` when creating new users via LLDAP (`https://user.rohan.run.place/`).
+- **`persona`** (`String`, visible, editable): Detailed AI agent mandate summary for Paperclip agent accounts.
+- **`avatar`** (`JpegPhoto`): User profile photo synced into SnappyMail & WhoAmI.
