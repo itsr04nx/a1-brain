@@ -29,6 +29,7 @@ All AI agents (host, Docker containers, Paperclip agents, and Selkies workspaces
 
 ### Reference
 
+- [`project-quietops.md`](project-quietops.md) — **Project QuietOps (`QUIETOPS-2026-12`)**: single alert intake, escalation caps, pause-aware oversight, `it-lead@` & `it-alerts@` fixes, systemd MyAI health timer, secret extraction, and rollback guide.
 - `free-models-and-providers.md` — Complete catalog of all 103 free / included-tier models across 6 providers in OpenCode Console, plus recommended models by use case.
 - `agent-instructions.md` — Firm-wide operating rules, Docs API endpoints, `firm-mail` standard, tool/CLI conventions, and 3-node compute guardrails.
 - `../email-and-smtp-guide.md` — Standard corporate email sending (`firm-mail`), active agent addresses/aliases, Mailpit, and SMTP troubleshooting.
