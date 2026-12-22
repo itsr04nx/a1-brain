@@ -1,10 +1,11 @@
 # Firm AI Gateway & Web Search — Index
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-17  
+> **Owner:** IT Operations · **Last reviewed:** 2026-12-22  
 > **Endpoint:** `https://ai.rohan.run.place/v1` (external) · `http://100.100.224.19:4000/v1` (Tailscale)
 
 OpenAI-compatible firm-wide LLM router on `micro-1` (`100.100.224.19:4000`) with
-automatic free-tier failover, per-caller audit logging, and native `web_search` /
+automatic free-tier failover across OpenCode Console providers plus direct Free.ai
+self-hosted models, per-caller audit logging, and native `web_search` /
 `web_fetch` powered by the free Parallel Search MCP (`https://search.parallel.ai/mcp`).
 
 | Topic | File | Covers |
