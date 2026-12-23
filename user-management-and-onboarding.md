@@ -54,6 +54,12 @@ All users, mailboxes, single sign-on access, and profile avatars across rohan.ru
    - Pre-creates SnappyMail storage directory `/var/lib/snappymail/...` with permissions `82:82` and `770`.
    - Delivers a welcome email to `alice@rohan.run.place` from `onboarding@rohan.run.place` with SSO instructions, portal links, and password self-service directions.
    - Synchronizes any uploaded avatar photo across SnappyMail and Nginx.
+6. **MyApps / Selkies Workspace Provisioning:**
+   On first login at `https://myapps.rohan.run.place`, `browser-gateway` creates `ff-alice` with the persistent `ff-alice-config` volume. New workspaces are provisioned with real identity automatically:
+   - **Username:** `alice` (legacy `abc` remains a same-UID alias for LinuxServer/s6 compatibility)
+   - **Hostname:** `alice-workspace`
+   - **Home folder:** `/home/alice` (same persistent volume also mounted at `/config`)
+   - This is applied by `workspace-identity-init.sh` in `gateway/sessions.py:create_container()`, so existing workspaces get it on their next container recreate without touching volume data.
 
 ---
 

@@ -74,7 +74,7 @@ No evidence of an IP change. `ff-rohan` held `172.30.0.11` continuously since cr
 - Alert on `/health` `reaper_stalled=true` or `reaper_age_s > 180`.
 - Supervise the OpenCode web wrapper (s6 or a health-restart loop) so it survives desktop/session restarts.
 - Keep the dedicated executor + negative cache: a broken OpenCode workspace can no longer take down MyApps.
-- Keep `a1-brain` `Infra/browser/gateway/app.py` in sync with production so a repo redeploy keeps the fix.
+- Keep `a1-brain` `Infra/browser/gateway/gateway/` (modular package) in sync with production so a repo redeploy keeps the fix.
 - Optional: rate-limit/backoff the nginx `auth_request` for OpenCode to avoid client retry storms during cold starts.
 
 ---
@@ -89,7 +89,7 @@ No evidence of an IP change. `ff-rohan` held `172.30.0.11` continuously since cr
 
 2. **Supervise the OpenCode web wrapper** — IT to add s6 supervision (or a simple health-restart loop) for `/config/.local/bin/opencode-web` inside the `ff-rohan` container so it survives desktop/session restarts. This addresses the *trigger* (the wrapper dying), not just the *amplifier* (the gateway thread pool).
 
-3. **Keep the defensive code in sync** — Confirmed: `a1-brain/Infra/browser/gateway/app.py` is the source of truth. A repo redeploy will carry the fix.
+3. **Keep the defensive code in sync** — Confirmed: `a1-brain/Infra/browser/gateway/gateway/` (modular package) is the source of truth. A repo redeploy will carry the fix.
 
 4. **Deferred** — nginx `auth_request` rate-limiting/backoff for OpenCode. The negative cache + dedicated executor already bounds the blast radius. Revisit only if cold-start storms reappear.
 
@@ -107,8 +107,8 @@ No evidence of an IP change. `ff-rohan` held `172.30.0.11` continuously since cr
 | Follow-up | State | Where |
 | --- | --- | --- |
 | Alert on `reaper_stalled` / `reaper_age_s > 180` | Implemented in repo; host install pending | `Infra/scripts/a1-gateway-health`, `Infra/systemd/a1-gateway-health.{service,timer}` |
-| Supervise the OpenCode web wrapper | Implemented in repo; host install + container recreate pending | `Infra/browser/opencode-service/opencode-web`, gateway mount in `Infra/browser/gateway/app.py` |
-| Keep gateway defensive code in sync | Done (commit `ea08177`) | `Infra/browser/gateway/app.py` |
+| Supervise the OpenCode web wrapper | Implemented in repo; host install + container recreate pending | `Infra/browser/opencode-service/opencode-web`, gateway mount in `Infra/browser/gateway/gateway/` |
+| Keep gateway defensive code in sync | Done (commit `ea08177`) | `Infra/browser/gateway/gateway/` |
 | nginx `auth_request` rate-limit/backoff | Deferred by CEO decision above | — |
 
 Production check on 2026-12-04 11:58 UTC: `GET http://172.30.0.4:8080/health`

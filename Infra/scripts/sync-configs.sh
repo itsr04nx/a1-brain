@@ -22,7 +22,7 @@ MODE="${1:-sync}"
 SECRET_RE='(^|/)(default\.conf|\.env|msmtprc|lldap_sso_bridge\.py|cli\.py|config\.json)$|\.(key|pem|p12|pfx|db|sql|sqlite)$|(^|/)ssl/'
 
 # type | live path (relative to LIVE_ROOT) | repo path (relative to Infra)
-MANIFEST=$(cat <<'EOF'
+MANIFEST=$(cat <<'EOI'
 DIR|authelia/nginx/portal|authelia/nginx/portal
 DIR|authelia/nginx/error-pages|authelia/nginx/error-pages
 DIR|authelia/nginx/snippets|authelia/nginx/snippets
@@ -36,7 +36,8 @@ FILE|browser/00-proxy.sh|browser/00-proxy.sh
 FILE|browser/apply-workspace-isolation.sh|browser/apply-workspace-isolation.sh
 FILE|browser/docker-compose.yml|browser/docker-compose.yml
 FILE|browser/gateway/Dockerfile|browser/gateway/Dockerfile
-FILE|browser/gateway/app.py|browser/gateway/app.py
+DIR|browser/gateway/gateway|browser/gateway/gateway
+DIR|browser/gateway/templates|browser/gateway/templates
 FILE|browser/gateway/requirements.txt|browser/gateway/requirements.txt
 FILE|browser/netdata/health_alarm_notify.conf|browser/netdata/health_alarm_notify.conf
 FILE|browser/netdata/netdata.conf|browser/netdata/netdata.conf
@@ -47,7 +48,7 @@ FILE|browser/profiles/soham/policies.json|browser/profiles/soham/policies.json
 FILE|browser/squid/blocked_domains.txt|browser/squid/blocked_domains.txt
 FILE|browser/squid/squid.conf|browser/squid/squid.conf
 FILE|uptime-kuma/docker-compose.yml|uptime-kuma/docker-compose.yml
-EOF
+EOI
 )
 
 drift=0

@@ -49,7 +49,7 @@ rotate_log() {
 
 # Pick the address on browser-net without assuming which interface name Docker
 # assigned.  172.30.0.0/24 is the fixed browser-net range in
-# Infra/browser/gateway/app.py; browser-internal is 172.31.0.0/24 and is
+# Infra/browser/gateway/gateway/config.py; browser-internal is 172.31.0.0/24 and is
 # deliberately not matched.
 browser_ip() {
   local ip=""

@@ -26,7 +26,7 @@ To keep `a1` (`2 vCPU Neoverse-N1`, `11 GiB RAM`) dedicated to stateful core ser
 1. **TLS Termination (`authelia-nginx` on `a1`):** Terminates `*.rohan.run.place` (`rohan-wildcard.crt`) and proxies to worker nodes over Tailscale.
 2. **SSO & Selkies Auto-Auth:** Human UI routes (`/`) use `auth_request /internal/authelia/authz` (`browser-gateway:8080` -> Selkies IP auto-auth, client cert mTLS, or Authelia).
 3. **Headless API & Static Assets:** `/v1/*`, `/v1`, `/api/guide`, `/health`, `/favicon.ico`, and `/favicon.svg` bypass browser cookies at nginx; `/v1/*` authenticates via per-caller `sk-firm-...` Bearer tokens inside `ai-gateway`.
-4. **In-House DNS & Portal:** Registered in `PUBLIC_HOSTS`, `DEFAULT_SHORT_NAMES`, and `DEFAULT_GOTOS` in `/home/ubuntu/Workspace/browser/gateway/app.py`, and listed in `/home/ubuntu/Workspace/authelia/nginx/portal/portal.js`.
+4. **In-House DNS & Portal:** Registered in `PUBLIC_HOSTS`, `DEFAULT_SHORT_NAMES`, and `DEFAULT_GOTOS` in `/home/ubuntu/Workspace/browser/gateway/gateway/config.py`, and listed in `/home/ubuntu/Workspace/authelia/nginx/portal/portal.js`.
 
 ---
 

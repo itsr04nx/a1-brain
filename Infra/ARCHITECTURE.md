@@ -203,7 +203,7 @@ To offload agent execution, model tool invocation, testing suites, and sandbox r
 - Bump `portal.js?v=` / `portal.css?v=` in `nginx/default.conf` whenever the portal assets change, or browsers keep the old bundle.
 
 #### Idle standby (automatic pause, then stop)
-- Two stages, both driven by `idle_reap_once()` in `browser/gateway/app.py` every 60 s:
+- Two stages, both driven by `idle_reap_once()` in `browser/gateway/gateway/sessions.py` every 60 s:
   - `IDLE_PAUSE_MINUTES=20` (default): `docker pause`. The desktop, Firefox tabs and apps stay in RAM; only CPU is freed. This is the standby state.
   - `IDLE_STOP_MINUTES=1440` (24 h, default): `docker stop -t 20`. RAM is freed too. `0` disables the stage.
 - `last_seen` is refreshed by every authenticated request and by the viewer probe, so an open/connected Selkies stream keeps a session awake. A session pauses only after the stream is disconnected (tab closed or network gone) and 20 idle minutes pass.
