@@ -1,21 +1,32 @@
 # Homelab Repo Explorer
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-17
+> **Owner:** IT Operations · **Last reviewed:** 2026-12-23
 
 ## Overview
 
 A GitHub-style code browser, history viewer, and live services portal for the homelab repositories. Served at `https://repo.rohan.run.place`.
+
+Features:
+- Code browser with syntax highlighting, blame, and diff views
+- Commit history and contributor analytics
+- Live production services matrix with health probes
+- GitHub uplink (issues/PRs) integration
+- **GitHub-Actions-style workflow monitor** (`/actions`, `/actions/<id>`, `/repo/<id>/actions`) for `firm-doc-hook` doc-sync pipeline — per-repo tab, pipeline steps & console log viewer
 
 ## Service Details
 
 - **Container/Port**: Runs on host `a1` at `172.18.0.1:17178` (host network namespace)
 - **Process**: Python Flask app (`/home/ubuntu/Workspace/repo-explorer/app.py`)
 - **Systemd Unit**: `homelab-repo-explorer.service`
-- **Dependencies**: Requires `docker.service`, network-online
+- **Dependencies**: Requires `docker.service`, network-online, `firm-doc-hook-dispatch.timer` (for Actions data)
 - **Environment**:
   - `REPO_EXPLORER_BIND=0.0.0.0`
   - `REPO_EXPLORER_PORT=17178`
   - `GH_CONFIG_DIR=/home/ubuntu/.config/gh`
+- **Data Sources**:
+  - Git repositories under `/home/ubuntu/Workspace/*`
+  - `firm-doc-hook` events DB: `/var/lib/firm-doc-hook/events.db` (SQLite, read-only)
+  - Paperclip API: `https://paperclip.rohan.run.place` (for ticket links)
 
 ## Nginx Configuration
 
@@ -66,3 +77,4 @@ curl -sk https://repo.rohan.run.place/health
 ## Change Log
 
 - **2026-12-16**: Service created and deployed. systemd unit + nginx config added. Authelia SSO integration configured.
+- **2026-12-23**: Added GitHub-Actions-style `/actions` workflow monitor (commit 0e22113). New routes: `/actions`, `/actions/<id>`, `/repo/<id>/actions`, POST `/actions/dispatch`, POST `/actions/<id>/skip`, POST `/actions/<id>/requeue`. New module `repo_explorer/views_actions.py`, stylesheet `static/actions.css`. Reads from `firm-doc-hook` events DB (`/var/lib/firm-doc-hook/events.db`). Dispatcher timer `firm-doc-hook-dispatch.timer` (2m loop, 5m debounce).
