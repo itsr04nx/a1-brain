@@ -19,6 +19,7 @@
 | `browser.rohan.run.place` / `myapps.*` | Browser Gateway (Selkies) | `172.30.0.4:8080` | 1FA | Isolated Chrome/Firefox desktop workspaces |
 | `opencode.rohan.run.place` | OpenCode Workspace Web | Per-user `49375–49377` / `ff-*` `:4096` | SSO | Inside Selkies desktop workspace |
 | `opencode-host.rohan.run.place` | Host OpenCode IDE | `127.0.0.1:4096` | Admin SSO | `WorkingDirectory=/home/ubuntu/Workspace`, `snapshots: false` |
+| `opencode-mobile.rohan.run.place` | OpenCode Mobile App | `172.30.0.1:4096` | OpenCode Basic auth (`opencode` + server password) | No Authelia, no IP allowlist; TLS only; see [OpenCode runbook](opencode/README.md) |
 | `jobs.rohan.run.place` | Scheduled Jobs & Audit | `172.18.0.1:17172` | Internal + Admins | Controls systemd timers incl. `homelab-ai-gateway-log-archive` |
 | *(internal)* `172.30.0.1:17175` | Alert Ingest → IT Admin Agent | `homelab-alert-ingest.service` | Token (`X-Alert-Token`) | Kuma + Netdata webhooks → Paperclip `[ALERT]` tasks; see `7-ai-agents/alerting-and-incident-response.md` |
 | `db.rohan.run.place` | Firm DB Explorer (DBA) | `172.18.0.1:17174` | 2FA (`admins`, `dba`) | Autodiscovers cluster SQLite/PG/Redis/BoltDB + audited SQL/CLI console |

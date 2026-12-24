@@ -14,6 +14,8 @@ The domain `rohan.run.place` resolves to the host's public IP dynamic IP address
 | `cockpit.rohan.run.place` | Cockpit (system dashboard) | A/HTTPS | Behind Authelia SSO |
 | `openhands.rohan.run.place` | OpenHands AI assistant | A/HTTPS | Behind Authelia SSO |
 | `opencode.rohan.run.place` | OpenCode editor | A/HTTPS | Behind Authelia SSO |
+| `opencode-host.rohan.run.place` | Host OpenCode (A1) | A/HTTPS | Behind Authelia SSO (admins) |
+| `opencode-mobile.rohan.run.place` | OpenCode mobile app endpoint | A/HTTPS | No Authelia/IP allowlist; OpenCode Basic auth only |
 | `mail.rohan.run.place` | Mail service | A/HTTPS | Behind Authelia SSO |
 | `webmail.rohan.run.place` | SnappyMail webmail | A/HTTPS | Behind Authelia SSO |
 | `koel.rohan.run.place` | Koel Music Server (micro-2) | A/HTTPS | Native Auth / API |

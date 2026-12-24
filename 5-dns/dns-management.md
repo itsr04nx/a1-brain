@@ -55,6 +55,8 @@ dnsexit delete --record-type A --name auth
 | `cockpit` | A | Points to reverse proxy |
 | `openhands` | A | Points to reverse proxy |
 | `opencode` | A | Points to reverse proxy |
+| `opencode-host` | A | Points to reverse proxy |
+| `opencode-mobile` | A | Points to reverse proxy |
 | `mail` | A | Points to reverse proxy |
 | `webmail` | A | Points to reverse proxy |
 | `mailpit` | A/AAAA | Internal/testing |

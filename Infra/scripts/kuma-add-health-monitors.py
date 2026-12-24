@@ -50,6 +50,14 @@ MONITORS = [
         "weight": 91,
         "description": "passwd must stay disabled and no LLDAP user may have a local /etc/shadow password.",
     },
+    {
+        "name": "OpenCode Mobile (A1)",
+        "url": "https://opencode-mobile.rohan.run.place/",
+        "hostname": "opencode-mobile.rohan.run.place",
+        "group_id": 3,  # Development & Workspaces
+        "weight": 96,
+        "description": "OpenCode mobile app endpoint on A1 (HTTPS nginx vhost -> host opencode.service :4096, OpenCode Basic auth).",
+    },
 ]
 
 
@@ -67,12 +75,13 @@ def upsert_notification(cur):
 
 
 def upsert_monitor(cur, mon):
+    hostname = mon.get("hostname", "172.30.0.1")
     row = cur.execute("select id from monitor where name=?", (mon["name"],)).fetchone()
     if row:
         cur.execute(
-            "update monitor set active=1, url=?, interval=60, maxretries=2, retry_interval=30, "
+            "update monitor set active=1, url=?, hostname=?, interval=60, maxretries=2, retry_interval=30, "
             "type='http', method='GET', accepted_statuscodes_json='[\"200-299\"]', description=? where id=?",
-            (mon["url"], mon["description"], row[0]),
+            (mon["url"], hostname, mon["description"], row[0]),
         )
         return row[0]
     cur.execute(
@@ -83,7 +92,7 @@ def upsert_monitor(cur, mon):
             gamedig_given_port_only, kafka_producer_ssl, kafka_producer_allow_auto_topic_creation,
             description)
            values (?,1,1,60,?,?,?,?,2,0,0,10,'[\"200-299\"]',30,'GET',1,0,0,0,1,0,0,?)""",
-        (mon["name"], mon["url"], "http", mon["weight"], "172.30.0.1", mon["description"]),
+        (mon["name"], mon["url"], "http", mon["weight"], hostname, mon["description"]),
     )
     return cur.lastrowid
 

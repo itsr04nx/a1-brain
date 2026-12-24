@@ -92,6 +92,7 @@
 | Mailpit Inbox | `mailpit.rohan.run.place` | `micro-1` (`100.100.224.19:8025`) | Admins / `mailpit` |
 | Cloud Browser / MyApps | `browser.rohan.run.place` / `myapps.rohan.run.place` | `browser-gateway:8080` | 1FA (Selkies desktops) |
 | OpenCode Web (Workspace / Host) | `opencode.rohan.run.place` / `opencode-host.rohan.run.place` | Selkies `:4096` / host `:49375–49377` | SSO / Admins |
+| OpenCode Mobile App | `opencode-mobile.rohan.run.place` | Host `opencode.service` `:4096` (`172.30.0.1`) | OpenCode Basic auth (no SSO/IP allowlist) |
 | In-House DNS & Docs | `goto.rohan.run.place` / `internal.rohan.run.place` | `browser-gateway:8080` | Internal network (`/api/docs`) |
 | Koel Music | `koel.rohan.run.place` | `micro-2` (`100.107.161.3:8000`) | 1FA (`koel`) |
 | Cockpit / Portainer / Firewall | `cockpit.*`, `portainer.*`, `firewall.*` | Host / Docker / AdGuard | Admin SSO |

@@ -262,6 +262,7 @@ To offload agent execution, model tool invocation, testing suites, and sandbox r
 - **Admin gate (in-container)**: sessions reaching nginx from `172.30.0.x` bypass Authelia by IP, so `browser-gateway` also enforces the admin-only host list (`firewall`, `metrics`, `jobs`, `opencode-host`). Non-admins get `403 Admins only`.
 - **TLS**: dedicated Let's Encrypt certificate `opencode-host.rohan.run.place` (webroot, expires 2027-03-04) with a deploy hook that copies `fullchain.pem`/`privkey.pem` into `authelia/nginx/ssl/opencode-host.{crt,key}` and reloads nginx.
 - **Credential**: the host service password lives in `/home/ubuntu/.config/opencode/service.json`; nginx injects the matching Basic header, so admins never handle it.
+- **Mobile app endpoint**: `https://opencode-mobile.rohan.run.place/` proxies to the same `172.30.0.1:4096` instance with **no Authelia and no IP allowlist**; OpenCode Basic auth (`opencode` + server password or paired session token) is the gate, nginx does not inject an Authorization header, and Kuma monitor `#44` checks it. See [../6-services/opencode/README.md](../6-services/opencode/README.md).
 - **Portal**: admins additionally see the **OpenCode (A1 Host)** card; the workspace card stays the shared `ff-rohan` instance.
 - **Verification**: `rohan`/`admin` -> `200` on `/`, `/api/config`, `/api/session`; unauthenticated -> `302` to `auth.rohan.run.place`; `jack`/`sohamp` -> `403` at the gateway and `deny` in Authelia.
 

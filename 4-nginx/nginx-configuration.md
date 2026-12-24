@@ -185,3 +185,24 @@ See `Infra/PASSWORD_POLICY_AND_HEALTH.md` for the full recovery runbook.
 - `location = /v1` and `location /v1/` set `proxy_intercept_errors off;` so OpenAI SDK clients receive JSON `401`/`429`/`502` responses rather than Authelia `302` redirects or HTML error pages.
 - RunUI portal (`location /`) enforces Authelia `two_factor` (`admins`, `ai`, `ai-dev-core`, `service-accounts`, `agents`, `apps-all`).
 - See [../6-services/ai-gateway/architecture.md](../6-services/ai-gateway/architecture.md) and [../6-services/authelia/ingress-nginx.md](../6-services/authelia/ingress-nginx.md).
+
+---
+
+## OpenCode Mobile Endpoint (`opencode-mobile.rohan.run.place`)
+
+Dedicated HTTPS vhost for the OpenCode mobile app, proxying to the A1 host
+`opencode.service` at `http://172.30.0.1:4096`.
+
+- **No Authelia `auth_request`** and **no IP allowlist**: the mobile app cannot
+  complete an SSO redirect, so OpenCode's own Basic auth is the gate
+  (username `opencode`, server password or paired session token).
+- **No injected `Authorization` header**: the app sends its own credentials.
+- **No `error-pages.conf` include** in this block: its error pages redirect
+  upstream `401` responses to Authelia instead of returning OpenCode JSON `401`.
+- TLS is the wildcard cert `/etc/nginx/ssl/rohan-wildcard.crt` + `.key`.
+- WebSocket/SSE proxy timeouts are `86400s` with buffering/cache off.
+- Logs: `/var/log/nginx/opencode-mobile.access.log` and
+  `/var/log/nginx/opencode-mobile.error.log` inside `authelia-nginx`.
+
+See [../6-services/opencode/README.md](../6-services/opencode/README.md) for
+authentication, verification, monitoring and config-tracking details.
