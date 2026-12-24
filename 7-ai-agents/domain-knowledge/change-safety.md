@@ -1,7 +1,12 @@
 # Change Safety — the change-control ritual
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-14
+> **Owner:** IT Operations · **Last reviewed:** 2026-12-24
 > Derived from the 2026-12-14 incidents: a Redis bind change took SSO down for 37 min.
+
+Critical config paths are also watched by `auditd` (`firm_critical_config`), and
+commits touching them always trigger a Firm Doc Sync Hook review ticket regardless
+of `[skip-doc]`. Check recent writes with `firm-config-audit recent --hours 24`
+(see [Critical Config Audit & Identity](../../6-services/monitoring/critical-config-audit.md)).
 
 ## Hard stops
 

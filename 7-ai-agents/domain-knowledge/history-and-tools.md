@@ -1,6 +1,24 @@
 # History & Tools — who changed what
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-14
+> **Owner:** IT Operations · **Last reviewed:** 2026-12-24
+
+## Critical config write audit (`firm-config-audit`)
+
+`auditd` watches critical host configs (nginx/Authelia, compose files, systemd,
+`/usr/local/bin`, sudoers, audit rules, Docker daemon, OpenCode service creds)
+with key `firm_critical_config`. This records **process-level** evidence even for
+edits that never reach git:
+
+```bash
+firm-config-audit recent --hours 24
+firm-config-audit who /home/ubuntu/Workspace/authelia/nginx/default.conf
+firm-config-audit rules
+```
+
+It resolves local Unix users to LLDAP labels when a matching account exists, but
+`ubuntu` (shared OpenCode host user) and `root` are not per-person identities. See
+[Critical Config Audit & Identity](../../6-services/monitoring/critical-config-audit.md)
+for the full identity model and LDAP limitations.
 
 ## Config history (`firm-config-history`)
 
@@ -33,7 +51,8 @@ firm-change log authelia-nginx
 ```
 
 Every `firm-change commit` records `Actor`, `Actor-Slug`, `Source`,
-`Change-Repo` and, when run from OpenCode, `OpenCode-Session` trailers.
+`Change-Repo`, `OS-User`, `OS-Uid` and, when run from OpenCode,
+`OpenCode-Session` trailers.
 `resolve_actor()` maps an OpenCode session without an explicit `--actor` to
 `OpenCode Runner` rather than the shared Unix user `ubuntu`.
 
