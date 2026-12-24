@@ -21,6 +21,37 @@ sudo firm-config-snapshot                                 # record now
 Repo: `/var/lib/firm-config-history` (readable by the `paperclip` group). Commit
 messages list changed files; the tree mirrors absolute paths without the leading `/`.
 
+## Code & infra repo history (`firm-change`)
+
+Repos tracked by `firm-change` (including `authelia-nginx`, `browser-gateway`,
+`ai-gateway`) should be committed by the actor that made the edit:
+
+```bash
+firm-change status
+firm-change commit authelia-nginx -m "what changed and why" --actor <your-slug>
+firm-change log authelia-nginx
+```
+
+Every `firm-change commit` records `Actor`, `Actor-Slug`, `Source`,
+`Change-Repo` and, when run from OpenCode, `OpenCode-Session` trailers.
+`resolve_actor()` maps an OpenCode session without an explicit `--actor` to
+`OpenCode Runner` rather than the shared Unix user `ubuntu`.
+
+The 15-minute `firm-change-watch.timer` (`firm-change snapshot`) is a
+preservation fallback, **not an attribution source**. It commits leftover
+working-tree edits as `Unattributed Change <unattributed@rohan.run.place>` with:
+
+```text
+Detected-By: Drift Watch <drift-watch@rohan.run.place>
+Attribution: unverified
+Source: auto-drift-unverified
+```
+
+Its body records only the file's Unix owner and mtime (normally `ubuntu` for
+every local agent), which cannot identify the editor. If you find such a commit,
+treat the editor as unknown and correlate it with OpenCode session logs,
+Paperclip runs, and shell history before drawing conclusions.
+
 ## Documentation history (`firm-docs`)
 
 Docs live in `/home/ubuntu/Memory` and are served by the internal docs API. Every

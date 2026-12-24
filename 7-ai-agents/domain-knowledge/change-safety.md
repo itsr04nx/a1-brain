@@ -42,8 +42,15 @@ curl -sk -o /dev/null -w '%{http_code}\n' https://auth.rohan.run.place/
 
 # 6. record the after-state and the reasoning
 sudo firm-config-snapshot
+firm-change commit <repo> -m "<what changed and why>" --actor <your-slug>
 firm-docs commit -m "document <change>" --agent <your-slug>
 ```
+
+`<repo>` is the `firm-change` slug (e.g. `authelia-nginx`, `browser-gateway`,
+`ai-gateway`). Commit from the same session that made the edit so the
+`OpenCode-Session` (or Paperclip run) trailer is recorded. Drift Watch only
+captures leftover uncommitted edits as `Unattributed Change`; it cannot identify
+the editor.
 
 If step 5 fails, **revert** from the backup, confirm the previous state, then escalate.
 Do not iterate on production.

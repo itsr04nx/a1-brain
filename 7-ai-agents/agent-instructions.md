@@ -129,6 +129,20 @@ vacuum journald — archive first with
 **JWTs/secrets/LDAP data/mail account files are human-only.** Everything else follows the
 ritual above (full detail: `7-ai-agents/domain-knowledge/change-safety.md`).
 
+**Commit infra edits with your actor identity — do not leave them for Drift Watch:**
+
+```bash
+firm-change commit authelia-nginx -m "what changed and why" --actor <your-agent-slug>
+firm-change log authelia-nginx
+```
+
+`firm-change` records `Actor`, `Actor-Slug`, `Source`, and (in OpenCode) the
+`OpenCode-Session` trailer. The 15-minute Drift Watch timer is a preservation
+fallback only: it cannot see who edited a file, so it now commits as
+`Unattributed Change` with `Attribution: unverified` and `Detected-By: Drift
+Watch`. Never rely on a drift-snapshot commit for attribution; commit directly
+from the session that made the edit.
+
 ## 10. Documentation Authoring (`firm-docs`)
 
 The docs tree is modular — one topic per file, a `README.md` per folder. Read
@@ -141,9 +155,10 @@ firm-docs commit -m "document redis bind failure" --agent it-admin-agent
 firm-docs log -n 10 --path 6-services/authelia
 ```
 
-`firm-docs` sets `Agent:`, `Agent-Slug:` and (inside Paperclip) `Run-Id:` / `Task-Id:`
-trailers, so any doc change is traceable to the exact agent run. Never duplicate a
-whole document — link to it. Record incidents with `firm-docs commit -m "record INC-…"`.
+`firm-docs` sets `Agent:`, `Agent-Slug:`, `Authored-At:` and (inside Paperclip or
+OpenCode) `Run-Id:` / `Task-Id:` / `OpenCode-Session:` trailers, so any doc change is
+traceable to the exact agent run. Never duplicate a whole document — link to it.
+Record incidents with `firm-docs commit -m "record INC-…"`.
 
 ## 11. Agent Supervision & Loop Prevention
 

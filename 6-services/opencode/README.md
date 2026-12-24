@@ -72,8 +72,11 @@ shell (`200`), which is what the Uptime Kuma monitor probes.
   Email Alerts`) and Alert Ingest webhook notifications. The definition is kept
   in `Infra/scripts/kuma-add-health-monitors.py`.
 - Live nginx config is versioned in the local git repo
-  `/home/ubuntu/Workspace/authelia/nginx` (`default.conf` on `main`; Drift Watch
-  auto-commits uncommitted changes).
+  `/home/ubuntu/Workspace/authelia/nginx` (`default.conf` on `main`). Commit
+  edits with `firm-change commit authelia-nginx -m "..." --actor <slug>` so the
+  `OpenCode-Session` / actor trailers are recorded. If left uncommitted, the
+  Drift Watch fallback commits as `Unattributed Change` with
+  `Attribution: unverified`; it cannot identify who edited the file.
 - Secret-redacted config history is mirrored to `/var/lib/firm-config-history`
   by `firm-config-snapshot` every 10 minutes. Check with
   `firm-config-history log authelia/nginx/default.conf`.
