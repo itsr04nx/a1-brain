@@ -1,0 +1,11 @@
+[Unit]
+Description=Standardised AI Gateway SQLite backup (tar.zst + sha256)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup-ai-gateway-db.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1800

@@ -2,6 +2,7 @@
 # /usr/local/bin/restore-user-workspace.sh
 # Restore utility for Selkies / Firefox smart user workspace backups.
 # Usage: sudo restore-user-workspace.sh <username> [path_to_archive.tar.zst] [target_volume_name]
+# Verifies the adjacent .sha256 checksum before stopping the container or extracting.
 
 set -euo pipefail
 
@@ -11,14 +12,23 @@ if [ "$#" -lt 1 ]; then
 fi
 
 USER_NAME="$1"
-ARCHIVE="${2:-/home/ubuntu/Backups/user-workspaces/${USER_NAME}_latest.tar.zst}"
+ARCHIVE_INPUT="${2:-/home/ubuntu/Backups/user-workspaces/${USER_NAME}_latest.tar.zst}"
 TARGET_VOL="${3:-ff-${USER_NAME}-config}"
 VOL_DATA="/var/lib/docker/volumes/${TARGET_VOL}/_data"
 
-if [ ! -f "$ARCHIVE" ]; then
-  echo "ERROR: Backup archive not found: $ARCHIVE"
+if [ ! -f "$ARCHIVE_INPUT" ]; then
+  echo "ERROR: Backup archive not found: $ARCHIVE_INPUT"
   exit 1
 fi
+ARCHIVE=$(readlink -f "$ARCHIVE_INPUT")
+SHA_FILE="${ARCHIVE}.sha256"
+
+if [ ! -f "$SHA_FILE" ]; then
+  echo "ERROR: Checksum sidecar not found: $SHA_FILE"
+  exit 1
+fi
+echo "Verifying SHA-256 checksum for $ARCHIVE..."
+( cd "$(dirname "$ARCHIVE")" && sha256sum -c "$(basename "$SHA_FILE")" )
 
 if [ ! -d "$VOL_DATA" ]; then
   echo "ERROR: Target volume directory does not exist: $VOL_DATA"

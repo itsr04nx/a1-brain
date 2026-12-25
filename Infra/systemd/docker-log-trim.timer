@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly trim of unbounded legacy Docker container logs
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

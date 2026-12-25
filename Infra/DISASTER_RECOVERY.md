@@ -193,10 +193,12 @@ To protect against catastrophic accidental user file deletion (`rm -rf`) or data
 - **Schedule**: Daily at `03:00 UTC` and `15:00 UTC` (12-hour RPO).
 - **Script**: `/usr/local/bin/backup-user-workspaces.sh`
 - **Backup Directory**: `/home/ubuntu/Backups/user-workspaces/`
-- **Compression**: Zstandard (`zstd -T0 -3`) creating `<user>_<timestamp>.tar.zst`.
+- **Compression & Format**: Zstandard (`zstd -T0 -9`) tar archive (`*.tar.zst`) + adjacent `.sha256` checksum, written via a temporary file, Zstandard integrity test (`zstd -t`), and atomic rename; permissions `0640`.
 - **Exclusions**: Heavy re-installable application binaries (`proot-apps`, ~16 GB) and temporary caches (`.cache`) are excluded to preserve host disk space while capturing 100% of user data.
-- **Retention**: Daily rotated snapshots retained for 7 days.
+- **Retention**: Latest `2` snapshots per user (`KEEP_PER_USER=2`) retained locally; checksums are pruned with their archives.
 - **Latest Symlink**: `<user>_latest.tar.zst` always points to the most recent backup.
+- **Frozen Offsite Copy**: `frozen-backup-sync.timer` weekly copies the latest workspace archive per user (and checksums) to `micro-2:/home/ubuntu/Frozen-Archives/workspaces/<user>/` with read-only `0444` permissions and remote checksum verification (latest 2 kept remotely).
+- **Standard & Inventory**: See [BACKUP_AND_LOG_STANDARD.md](BACKUP_AND_LOG_STANDARD.md) for the firm-wide backup/log format, all backup jobs, and retention policies.
 
 ### 8.3 1-Click Workspace Restore
 To restore a user workspace from a backup:
@@ -208,10 +210,11 @@ sudo /usr/local/bin/restore-user-workspace.sh <rohan|sadik|admin|soham>
 sudo /usr/local/bin/restore-user-workspace.sh rohan /home/ubuntu/Backups/user-workspaces/rohan_20261121_182827.tar.zst
 ```
 The script safely:
-1. Stops the container `ff-<username>` if running.
-2. Extracts the archive into `/var/lib/docker/volumes/ff-<username>-config/_data`.
-3. Re-applies proper permissions (`UID 1000: GID 1000`).
-4. Restarts the container.
+1. Resolves the archive (including the `_latest.tar.zst` symlink) and verifies its adjacent `.sha256` checksum before modifying anything.
+2. Stops the container `ff-<username>` if running.
+3. Extracts the archive into `/var/lib/docker/volumes/ff-<username>-config/_data`.
+4. Re-applies proper permissions (`UID 1000: GID 1000`).
+5. Restarts the container.
 
 ### 8.4 Firefox Session & Tab Persistence
 All user Firefox profiles are managed via Enterprise Policy (`/usr/lib/firefox/distribution/policies.json`):

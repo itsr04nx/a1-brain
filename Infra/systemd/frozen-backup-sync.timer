@@ -1,0 +1,12 @@
+# /etc/systemd/system/frozen-backup-sync.timer
+[Unit]
+Description=Weekly frozen/offsite backup copy (a1 -> micro-2)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=frozen-backup-sync.service
+
+[Install]
+WantedBy=timers.target

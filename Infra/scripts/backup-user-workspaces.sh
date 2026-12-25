@@ -3,13 +3,16 @@
 # Smart bare-minimum backup for Selkies / Firefox user workspace volumes.
 # Backs up only user-specific state (profiles, SSH, configs, downloads, workspace)
 # and excludes re-downloadable app runtimes, browser/Electron caches, and telemetry.
+#
+# Firm backup standard: Zstandard tar archive (.tar.zst) + adjacent .sha256
+# checksum file, atomic rename, integrity test, UTC timestamps, 0640 permissions.
 
 set -uo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 
 BACKUP_DIR="/home/ubuntu/Backups/user-workspaces"
 LOG="/var/log/workspace-backup.log"
-DATE=$(date +%Y%m%d_%H%M%S)
+DATE=$(date -u +%Y%m%d_%H%M%S)
 KEEP_PER_USER=2
 MIN_FREE_KB=3145728 # 3 GB safety margin
 
@@ -41,9 +44,13 @@ for vol_data in /var/lib/docker/volumes/ff-*-config/_data; do
 
   echo "--- Backing up bare-minimum workspace for user: $u ---"
   archive_file="${BACKUP_DIR}/${u}_${DATE}.tar.zst"
+  archive_base=$(basename "$archive_file")
+  sha_file="${archive_file}.sha256"
+  tmp_file="${archive_file}.tmp.$$"
   latest_link="${BACKUP_DIR}/${u}_latest.tar.zst"
 
-  tar -I "zstd -T0 -9" -cf "$archive_file" \
+  rm -f "$tmp_file"
+  tar -I "zstd -T0 -9" -cf "$tmp_file" \
     -C "$vol_data" \
     --exclude="proot-apps" \
     --exclude=".cache" \
@@ -80,18 +87,26 @@ for vol_data in /var/lib/docker/volumes/ff-*-config/_data; do
     --warning=no-file-changed \
     . || true
 
-  if [ -f "$archive_file" ] && [ -s "$archive_file" ]; then
+  if [ -s "$tmp_file" ] && zstd -t "$tmp_file" >/dev/null 2>&1; then
+    mv -f "$tmp_file" "$archive_file"
+    (cd "$BACKUP_DIR" && sha256sum "$archive_base" > "${archive_base}.sha256")
+    chown ubuntu:ubuntu "$archive_file" "$sha_file" 2>/dev/null || true
+    chmod 640 "$archive_file" "$sha_file" 2>/dev/null || true
     ln -sf "$archive_file" "$latest_link"
-    chown ubuntu:ubuntu "$archive_file" "$latest_link"
-    chmod 640 "$archive_file"
+    chown -h ubuntu:ubuntu "$latest_link" 2>/dev/null || true
     size=$(ls -lh "$archive_file" | awk '{print $5}')
-    echo "SUCCESS: $u smart backup created ($size) -> $archive_file"
+    echo "SUCCESS: $u smart backup created ($size) + sha256 -> $archive_file"
   else
-    echo "WARNING: $u backup archive empty or missing!"
+    rm -f "$tmp_file"
+    echo "WARNING: $u backup archive empty, corrupt, or failed integrity test!"
   fi
 
-  # Keep only the latest KEEP_PER_USER archives for this user
-  ls -1t "${BACKUP_DIR}/${u}_"[0-9]*".tar.zst" 2>/dev/null | tail -n +$((KEEP_PER_USER + 1)) | xargs -r rm -f
+  # Keep only the latest KEEP_PER_USER archives (and checksums) for this user
+  ls -1t "${BACKUP_DIR}/${u}_"[0-9]*".tar.zst" 2>/dev/null | tail -n +$((KEEP_PER_USER + 1)) | while read -r old; do
+    rm -f "$old" "${old}.sha256"
+    echo "Pruned old workspace backup: $old"
+  done
+  find "$BACKUP_DIR" -maxdepth 1 -name "${u}_*.tar.zst.tmp.*" -mmin +60 -delete 2>/dev/null || true
 done
 
 df -h / | tail -1

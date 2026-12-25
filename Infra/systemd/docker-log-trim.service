@@ -1,0 +1,10 @@
+[Unit]
+Description=Trim unbounded legacy Docker container json logs
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/trim-unbounded-docker-logs.sh
+Nice=10
+IOSchedulingClass=idle
