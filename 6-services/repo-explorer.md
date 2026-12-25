@@ -43,6 +43,17 @@ The service provides a Sourcegraph-compatible API at `/api/intel/*` for cross-re
 - **`GET /api/intel/correlate?target=<entity>`** — Cross-correlate repos, symbols, endpoints, domains, ports, services
 - **`GET /api/intel/graph`** — Dependency graph showing repo coupling via shared entities
 
+### AI Chat API
+
+The service includes AI-powered code chat endpoints for natural language code assistance:
+
+- **`GET /api/intel/chats`** — List user's chat history
+- **`GET /api/intel/chats/<id>`** — Get chat details and messages
+- **`POST /api/intel/chat`** — Send message to AI and get response (JSON)
+- **`POST /api/intel/chat/stream`** — Send message to AI and get response (SSE stream)
+- **`POST /api/intel/chats/<id>/rename`** — Rename chat session
+- **`DELETE /api/intel/chats/<id>`** — Delete chat session
+
 ## AI-Powered Code Chat
 
 The service includes an integrated chat interface for AI-powered code assistance and discussion:
@@ -111,4 +122,4 @@ curl -sk https://repo.rohan.run.place/health
 - **2026-12-16**: Service created and deployed. systemd unit + nginx config added. Authelia SSO integration configured.
 - **2026-12-23**: Added GitHub-Actions-style `/actions` workflow monitor (commit 0e22113). New routes: `/actions`, `/actions/<id>`, `/repo/<id>/actions`, POST `/actions/dispatch`, POST `/actions/<id>/skip`, POST `/actions/<id>/requeue`. New module `repo_explorer/views_actions.py`, stylesheet `static/actions.css`. Reads from `firm-doc-hook` events DB (`/var/lib/firm-doc-hook/events.db`). Dispatcher timer `firm-doc-hook-dispatch.timer` (2m loop, 5m debounce).
 - **2026-12-25**: Registered firm-site repo (firm.rohan.run.place) with Kuma monitor #45. Added `firm-site` to `REPOS_REGISTRY` in `repo_explorer/config.py` and `HOOKED_REPOS` in `repo_explorer/views_actions.py`.
-- **2026-12-25**: Added AI-Powered Code Chat functionality (commit edfba0c). New chat interface at `/chat` with AI assistance for code discussions and analysis. Added `repo_explorer/sg_chat.py` module, updated `repo_explorer/views_portal.py`, and added `static/sg_chat.css` and `static/sg_chat.js` for styling and functionality.
+- **2026-12-25**: Added AI-Powered Code Chat functionality (commit edfba0c). New chat interface at `/chat` with AI assistance for code discussions and analysis. Added `repo_explorer/sg_chat.py` module, updated `repo_explorer/views_portal.py`, and added `static/sg_chat.css` and `static/sg_chat.js` for styling and functionality. Updated `/api/intel/*` API docs to include chat endpoints (`/api/intel/chats`, `/api/intel/chat`, `/api/intel/chat/stream`).
