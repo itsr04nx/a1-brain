@@ -73,7 +73,7 @@
 - **External Ingress -> Offloaded Services**: Internet HTTPS arrives at `a1` `authelia-nginx` (`130.210.25.74:443`), passes Authelia SSO, and proxies over Tailscale to `micro-1` (`100.100.224.19:4000` for `ai.rohan.run.place`, `100.100.224.19:8025` for `mailpit.rohan.run.place`) or `micro-2` (`100.107.161.3:8000` for `koel.rohan.run.place`).
 - **AI Inference & Agent Sync**: `a1` host services (`opencode.service`, Paperclip runs via `opencode-paperclip`) and Selkies workspaces call the **Firm AI Gateway** directly over Tailscale at `http://100.100.224.19:4000/v1` (or externally via `https://ai.rohan.run.place/v1`).
 - **Agent Mail <-> Paperclip Bridge**: `firm-mail` submits outbound corporate email over `127.0.0.1:465` (SMTPS on `a1`); `homelab-agent-mail-bridge.service` polls Dovecot IMAP (`127.0.0.1:993`) every 10s, saves attachments to `/home/paperclip/mail-attachments/`, and creates/updates Paperclip issues via `http://172.30.0.7:3100`.
-- **Docker Remote Control**: `portainer` on `a1` manages `micro-1` and `micro-2` containers over Tailscale via `tecnativa/docker-socket-proxy` on `100.100.224.19:2375` and `100.107.161.3:2375`.
+- **Docker Remote Control**: `portainer` on `a1` manages `micro-1` and `micro-2` containers over Tailscale via `tecnativa/docker-socket-proxy` (json-file logging capped at 10m/3) on `100.100.224.19:2375` and `100.107.161.3:2375`.
 - **Cold Log Archival**: Scheduled job `homelab-ai-gateway-log-archive` on `a1` exports aged AI Gateway logs from `micro-1` and archives compressed snapshots to `micro-2` (`/home/ubuntu/Frozen-Archives/ai-gateway/`).
 
 ---
