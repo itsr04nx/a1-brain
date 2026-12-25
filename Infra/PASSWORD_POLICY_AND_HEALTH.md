@@ -53,7 +53,7 @@ Files: `Infra/config/passwd/passwd-stub`, `Infra/config/pam/common-password`.
 `/etc/pam.d/common-password` is replaced with a single line:
 
 ```
-password	requisite			pam_deny.so
+password requisite   pam_deny.so
 ```
 
 This guarantees that even a privileged process calling `pam_chauthtok()` (e.g.

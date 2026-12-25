@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | `auth.rohan.run.place` | Authelia Portal & OIDC | `authelia:9091` | Bypass | Main login portal & tile launcher |
 | `ai.rohan.run.place` | [Firm AI Gateway](ai-gateway/README.md) (`micro-1`) | `100.100.224.19:4000` | 2FA (`ai`, `ai-dev-core`, `admins`) + `/v1/*` Bearer | `/health`, `/v1`, `/v1/responses`, `/v1/tools/*` (Parallel Search MCP) |
-| `paperclip.rohan.run.place` | Paperclip AI Orchestrator | `172.30.0.7:3100` | Admin / SSO | Uses `opencode-paperclip` -> `firm-gateway` |
+| `paperclip.rohan.run.place` | Paperclip AI Orchestrator | `172.30.0.7:3100` | Admin / SSO | Uses `opencode-paperclip` -> `firm-gateway` | [Runbook](paperclip/README.md) |
 | `mail.rohan.run.place` / `webmail.*` | SnappyMail Webmail | `snappymail:8888` | 1FA | Connected to LLDAP `mailserver` |
 | `mailpit.rohan.run.place` | Mailpit Inbox (`micro-1`) | `100.100.224.19:8025` | Admins / `mailpit` | SMTP on `100.100.224.19:1025` |
 | `browser.rohan.run.place` / `myapps.*` | Browser Gateway (Selkies) | `172.30.0.4:8080` | 1FA | Isolated Chrome/Firefox desktop workspaces |
