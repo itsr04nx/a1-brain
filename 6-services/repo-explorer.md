@@ -1,6 +1,6 @@
 # Homelab Repo Explorer
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-23
+> **Owner:** IT Operations · **Last reviewed:** 2026-12-25
 
 ## Overview
 
@@ -12,6 +12,8 @@ Features:
 - Live production services matrix with health probes
 - GitHub uplink (issues/PRs) integration
 - **GitHub-Actions-style workflow monitor** (`/actions`, `/actions/<id>`, `/repo/<id>/actions`) for `firm-doc-hook` doc-sync pipeline — per-repo tab, pipeline steps & console log viewer
+- **Firm Code Intelligence API** (`/api/intel/*`) — Sourcegraph-style cross-repo search, symbols, references, correlation & dependency analysis via SQLite FTS5 index
+- **MCP Server** (`firm-code-intel-mcp`) — Model Context Protocol server exposing code intelligence tools for AI agents
 
 ## Service Details
 
@@ -27,6 +29,18 @@ Features:
   - Git repositories under `/home/ubuntu/Workspace/*`
   - `firm-doc-hook` events DB: `/var/lib/firm-doc-hook/events.db` (SQLite, read-only)
   - Paperclip API: `https://paperclip.rohan.run.place` (for ticket links)
+- **Code Intelligence Index**: SQLite database at `/var/lib/firm-code-intel/index.db` with FTS5 search, auto-reindexed every 60 seconds
+
+## Code Intelligence API
+
+The service provides a Sourcegraph-compatible API at `/api/intel/*` for cross-repo code analysis:
+
+- **`GET /api/intel/status`** — Index statistics (repos, files, symbols, entities, last build time)
+- **`GET /api/intel/search?q=<query>&limit=<N>`** — Full-text code search with filters (repo:, file:, lang:, type:, case:, /regex/)
+- **`GET /api/intel/symbols?q=<name>&repo=<id>&kind=<type>&limit=<N>`** — Find function/class/const definitions
+- **`GET /api/intel/refs?symbol=<name>&repo=<id>&limit=<N>`** — Find symbol definitions and references across repos
+- **`GET /api/intel/correlate?target=<entity>`** — Cross-correlate repos, symbols, endpoints, domains, ports, services
+- **`GET /api/intel/graph`** — Dependency graph showing repo coupling via shared entities
 
 ## Nginx Configuration
 

@@ -63,4 +63,6 @@ of Authelia. If any of the three is unhealthy, the correct symptom is a 502/500 
 | Mail accounts/aliases | `.../authelia/data/dms/config/postfix-*.cf` |
 | Systemd units | `/etc/systemd/system/*.service|*.timer` |
 | Host scripts | `/usr/local/bin`, `/usr/local/lib` |
+| Code intelligence index | `/var/lib/firm-code-intel/index.db` (SQLite FTS5) |
+| MCP servers | `/usr/local/bin/firm-code-intel-mcp` (stdio protocol) |
 | Docs (this tree) | `/home/ubuntu/Memory` |

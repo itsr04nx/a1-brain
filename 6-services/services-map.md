@@ -25,7 +25,7 @@
 | `db.rohan.run.place` | Firm DB Explorer (DBA) | `172.18.0.1:17174` | 2FA (`admins`, `dba`) | Autodiscovers cluster SQLite/PG/Redis/BoltDB + audited SQL/CLI console |
 | `status.rohan.run.place` | Uptime Kuma | `172.30.0.6:3001` | Public / Bypass | Email alerts via `Homelab Email Alerts` |
 | `ui.rohan.run.place` | RunUI Design System | Static Nginx | Public static | `/home/ubuntu/Workspace/run-ui` (`run-ui.css`, `run-ui.js`, favicons) |
-| `repo.rohan.run.place` | Homelab Repo Explorer | `172.18.0.1:17178` (`homelab-repo-explorer.service`) | 2FA (`admins`, `ai-dev-core`, `apps-all`, `app-repo`) | GitHub-style code/commit/blame browser, `firm-repo-sync`, GitHub uplink, **Actions workflow monitor** (`/actions`, `/repo/<id>/actions`) for `firm-doc-hook` |
+| `repo.rohan.run.place` | Homelab Repo Explorer | `172.18.0.1:17178` (`homelab-repo-explorer.service`) | 2FA (`admins`, `ai-dev-core`, `apps-all`, `app-repo`) | GitHub-style code/commit/blame browser, `firm-repo-sync`, GitHub uplink, **Actions workflow monitor** (`/actions`, `/repo/<id>/actions`) for `firm-doc-hook`, **Code Intelligence API** (`/api/intel/*`) and **MCP server** (`firm-code-intel-mcp`) |
 | `koel.rohan.run.place` | Koel Music (`micro-2`) | `100.107.161.3:8000` | 1FA (`koel`) | Hosted on `micro-2` |
 | `user.rohan.run.place` / `users.*` | LLDAP Admin | `lldap:17170` | Admin SSO | User & group directory |
 | `cockpit.rohan.run.place` | Cockpit Server Admin | Host `:9090` | Admin SSO | Host system admin |
