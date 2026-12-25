@@ -1,21 +1,25 @@
-# Paperclip Service Configuration
+# Paperclip AI Orchestrator Service
 
 > **Owner:** IT Operations · **Last reviewed:** 2026-12-25 · **Status:** current
-> **Related:** [Services map](../services-map.md), [OpenCode](../opencode/README.md), [Architecture & Topology](../../7-ai-agents/domain-knowledge/architecture-and-topology.md)
+> **Related:** [Services map](../services-map.md), [Architecture & topology](../../7-ai-agents/domain-knowledge/architecture-and-topology.md), [OpenCode](../opencode/README.md)
 
 ## Purpose
 
-Runbook for the Paperclip AI Orchestrator service (`paperclip.service`, port `3100`) at `https://paperclip.rohan.run.place`. Covers the systemd service configuration, concurrency controls, memory limits, and performance tuning.
+Paperclip is the AI orchestrator service that manages agent workflows and provides the interface for AI-powered development tasks. It runs on `a1` host and serves as the central coordination point for various AI agents and tools.
 
-## Service Overview
+## Endpoints
 
-Paperclip is the AI orchestrator that manages agent runs, provides the web interface at `https://paperclip.rohan.run.place`, and coordinates with OpenCode for workspace management.
+| Endpoint | Backend | Auth | Notes |
+|---|---|---|---|
+| `https://paperclip.rohan.run.place` | `http://172.30.0.7:3100` | Admin / SSO | Web interface for Paperclip management |
+| `http://172.30.0.7:3100` | `paperclip.service` | Internal | Local API access |
 
-### SystemD Service Configuration
+## Service Architecture
 
-**Service file:** `/etc/systemd/system/opencode-paperclip-serve.service`
+### Systemd Service (`opencode-paperclip-serve.service`)
 
-**Current Configuration:**
+The Paperclip service runs as a persistent systemd daemon for optimal performance:
+
 ```ini
 [Unit]
 Description=Persistent OpenCode v2.4.4 Daemon for Paperclip Agents
@@ -47,34 +51,31 @@ WantedBy=multi-user.target
 
 ### Memory Configuration
 
-**Updated:** 2026-12-25 (increased from 512M/768M to 1536M/2560M)
+- **MemoryHigh**: 1536M (soft limit)
+- **MemoryMax**: 2560M (hard limit)
+- **Previous limits**: 512M/768M (increased 2026-12-25 to handle larger workloads)
 
-- **MemoryHigh=1536M**: Soft memory limit, triggers pressure when exceeded
-- **MemoryMax=2560M**: Hard memory limit, terminates the service if exceeded
+### Agent Concurrency Control
 
-This increase was implemented to handle higher memory usage from concurrent agent runs and larger AI model operations.
+Paperclip implements an atomic concurrency gate to manage agent execution on the 2-vCPU `a1` host:
 
-### Concurrency Control
+- **Maximum concurrent runs**: 4 agents
+- **Previous limit**: 2 agents (increased 2026-12-25 to improve throughput)
+- **Implementation**: File descriptor lock system with 4 slots (0-3)
+- **Timeout**: 600 seconds (increased from 420s 2026-12-25)
 
-**Updated:** 2026-12-25 (increased from max 2 to max 4 concurrent runs)
+### Concurrency Gate Logic
 
-The opencilip binary implements a concurrency gate using file locks to limit the number of concurrent Paperclip/OpenCode runs on the 2-vCPU a1 node:
-
-- **Max concurrent runs:** 4 (increased from 2)
-- **Implementation:** File-based lock system with 4 slots (0-3)
-- **Location:** `/home/paperclip/.paperclip-run-gate/slot{i}.lock`
-- **Timeout:** 600 seconds (increased from 420 seconds)
-
-### Concurrency Gate Implementation
-
-The concurrency gate is implemented in `/usr/local/bin/opencilip`:
+The gate uses an inherited file descriptor lock system to prevent race conditions:
 
 ```bash
-# Gate configuration
-gate_max_wait="${PAPERCLIP_GATE_WAIT_SEC:-600}"  # 10 minutes timeout
-gate_start=$(date +%s)
+# Gate directory for slot locks
+gate_dir="${HOME:-/home/paperclip}/.paperclip-run-gate"
 
-# Check for available slots (0-3)
+# Maximum wait time for concurrency slot
+gate_max_wait="${PAPERCLIP_GATE_WAIT_SEC:-600}"
+
+# Try to acquire one of 4 slots (0-3)
 for i in 0 1 2 3; do
     exec 9>"$gate_dir/slot$i.lock"
     if flock -n 9; then
@@ -85,136 +86,109 @@ for i in 0 1 2 3; do
 done
 ```
 
-### Environment Variables
+## Configuration Files
 
-**Configuration file:** `/etc/opencode-paperclip-serve.env`
+### `/usr/local/bin/opencode-paperclip`
 
-**Key environment variables:**
-- `PAPERCLIP_GATE_WAIT_SEC`: Maximum wait time for concurrency gate (default: 600s)
-- `PAPERCLIP_GATE_BYPASS`: Bypass concurrency gate when set to 1 (default: 0)
-- `FIRM_AI_KEY`: API key for Firm AI Gateway integration
-- `OPENCODE_CONFIG_CONTENT`: Configuration content for OpenCode
+Main entry point with concurrency gate and daemon attachment logic:
 
-## Access & Authentication
+- **Environment variables**: `PAPERCLIP_GATE_WAIT_SEC`, `PAPERCLIP_GATE_BYPASS`
+- **Daemon fallback**: Attaches to persistent systemd service or falls back to standalone mode
+- **AI Gateway integration**: Auto-configures `firm-gateway` provider with available models
 
-### Web Interface
+### `/usr/local/bin/firm-doc-hook`
 
-- **URL:** `https://paperclip.rohan.run.place`
-- **Backend:** `http://172.30.0.7:3100` (paperclip container)
-- **Auth:** Admin / SSO via Authelia
-- **Network:** Available on both `authelia_default` (172.18.0.12) and `browser-net` (172.30.0.7) networks
+Documentation sync hook that triggers Paperclip agent reviews for configuration changes:
 
-### API Access
+- **Post-commit hooks**: Installs on firm repositories to trigger documentation reviews
+- **Agent routing**: Routes to appropriate Paperclip agents based on repository type
+- **Debouncing**: Prevents burst notifications with configurable delays
 
-- **Local API:** `http://127.0.0.1:4097` (systemd service)
-- **Container API:** `http://172.30.0.7:3100` (paperclip container)
-- **OpenCode Integration:** Uses persistent daemon at `:4097` for faster startup
+## Monitoring
 
-## Monitoring & Health Checks
+### Uptime Kuma Monitor
 
-### System Monitoring
+- **Monitor ID**: Paperclip service health
+- **Endpoint**: `https://paperclip.rohan.run.place/`
+- **Group**: Development & Workspaces
+- **Frequency**: 60 seconds with 2 retries, 30s retry interval
 
-- **Netdata:** Monitors CPU, memory, and process metrics
-- **Uptime Kuma:** Monitor `Paperclip (A1)` probes `https://paperclip.rohan.run.place/` every 60s
-- **Alerting:** CPU saturation triggers SEV-2 alerts when paperclip container exceeds 50% CPU for extended periods
+### Service Health Checks
 
-### Performance Metrics
+```bash
+# Check systemd service status
+systemctl status opencode-paperclip-serve.service
 
-**Key indicators:**
-- **CPU usage:** Monitor for sustained >50% usage (indicates saturation)
-- **Memory usage:** Monitor against 1536M/2560M limits
-- **Concurrency:** Monitor number of active opencilip processes
-- **Load averages:** Monitor for sustained >2.0 on 2-vCPU node
+# Check Paperclip API health
+curl -sS https://paperclip.rohan.run.place/api/health
 
-## Performance Tuning
+# Check concurrency gate status
+ls -la /home/paperclip/.paperclip-run-gate/
+```
+
+## Performance Considerations
+
+### Resource Usage
+
+- **CPU**: High utilization during concurrent agent runs (monitor for saturation on 2-vCPU host)
+- **Memory**: 1536M-2560M working set, scales with concurrent workloads
+- **Storage**: `/home/paperclip/workspaces` for workspace files
 
 ### Concurrency Management
 
-The 4-concurrent-run limit is designed to:
-- Prevent CPU saturation on the 2-vCPU a1 node
-- Ensure responsive API performance
-- Allow for concurrent agent runs without overwhelming the system
+The 4-agent concurrency limit is designed to prevent CPU saturation on the 2-vCPU `a1` host. Monitor for:
 
-### Memory Management
+- Load average exceeding 2.0 per CPU
+- High CPU utilization (>80%) sustained for more than 10 minutes
+- Memory pressure approaching MemoryMax limits
 
-The increased memory limits (1536M/2560M) accommodate:
-- Larger AI model operations
-- Concurrent agent run memory requirements
-- Future growth in workload complexity
+### Recent Changes (2026-12-25)
+
+1. **Memory limits increased**: From 512M/768M to 1536M/2560M to handle larger workloads
+2. **Concurrency increased**: From 2 to 4 concurrent agents to improve throughput
+3. **Timeout extended**: From 420s to 600s to accommodate longer-running tasks
 
 ## Troubleshooting
 
-### High CPU Usage
+### Common Issues
 
-If paperclip shows sustained high CPU usage:
-1. Check number of concurrent runs: `ps aux | grep opencilip`
-2. Monitor load averages: `uptime`
-3. Check for stuck processes or infinite loops
-4. Consider reducing concurrency if needed
+1. **Concurrency gate timeout**: Check for hung agent processes or resource contention
+2. **Memory pressure**: Monitor `docker stats paperclip` and systemd memory limits
+3. **API unresponsiveness**: Check Paperclip logs and restart service if needed
 
-### Memory Pressure
+### Service Commands
 
-If memory limits are approached:
-1. Monitor: `docker stats paperclip`
-2. Check: `free -h` for system memory
-3. Review: `journalctl -u opencode-paperclip-serve.service`
-4. Consider further memory limit increases if workload grows
+```bash
+# Restart the Paperclip service
+sudo systemctl restart opencode-paperclip-serve.service
 
-### Concurrency Gate Issues
+# Check service logs
+journalctl -u opencode-paperclip-serve.service -f
 
-If processes hang waiting for gate slots:
-1. Check for stuck locks: `ls -la /home/paperclip/.paperclip-run-gate/`
-2. Monitor gate timeout: `PAPERCLIP_GATE_WAIT_SEC=600`
-3. Check for orphaned processes: `ps aux | grep PPID=1`
+# Monitor concurrency slots
+ls -la /home/paperclip/.paperclip-run-gate/slot*.lock
 
-## Configuration Changes
+# Clear stuck locks (caution)
+rm -f /home/paperclip/.paperclip-run-gate/slot*.lock
+```
 
-### Recent Updates (2026-12-25)
-
-1. **Memory limits increased:** 512M/768M → 1536M/2560M
-2. **Concurrency increased:** max 2 → max 4 concurrent runs
-3. **Timeout increased:** 420s → 600s gate wait timeout
-
-### Change History
-
-- **2026-12-25:** Increased memory limits and concurrency to handle higher workload
-- **Previous:** Lower limits were sufficient for initial workload but became restrictive
-
-## Related Services
-
-- **OpenCode:** Workspace management and agent execution (`:4096`)
-- **Firm AI Gateway:** AI model provider (`http://100.100.224.19:4000/v1`)
-- **Authelia:** Authentication and authorization (`:9091`)
-- **Nginx:** TLS termination and reverse proxy (`:443`)
-
-## Backup & Recovery
+## Backup and Recovery
 
 ### Configuration Backup
 
-- **Systemd service:** `/etc/systemd/system/opencode-paperclip-serve.service`
-- **Environment file:** `/etc/opencode-paperclip-serve.env`
-- **Binary:** `/usr/local/bin/opencilip`
-- **Config:** `/home/paperclip/.config/opencode/`
+- **Systemd service**: `/etc/systemd/system/opencode-paperclip-serve.service`
+- **Scripts**: `/usr/local/bin/opencode-paperclip`, `/usr/local/bin/firm-doc-hook`
+- **Workspaces**: `/home/paperclip/workspaces` (backed via age-encrypted bundle)
 
 ### Service Recovery
 
-- **Restart service:** `sudo systemctl restart opencode-paperclip-serve.service`
-- **Check status:** `sudo systemctl status opencode-paperclip-serve.service`
-- **View logs:** `journalctl -u opencode-paperclip-serve.service -f`
-- **Force bypass:** `PAPERCLIP_GATE_BYPASS=1 opencilip <command>`
+1. Check service status: `systemctl status opencode-paperclip-serve.service`
+2. Verify logs: `journalctl -u opencode-paperclip-serve.service`
+3. Test API access: `curl https://paperclip.rohan.run.place/api/health`
+4. If unresponsive, restart: `sudo systemctl restart opencode-paperclip-serve.service`
 
-## Change Control
+## Change History
 
-### Before Making Changes
-
-1. Take backup: `sudo cp /etc/systemd/system/opencode-paperclip-serve.service /etc/systemd/system/opencode-paperclip-serve.service.bak`
-2. Test changes in staging
-3. Monitor performance metrics
-4. Document changes in this file
-
-### Commit Changes
-
-```bash
-firm-change commit paperclip-config -m "update paperclip service configuration" --actor <agent-slug>
-firm-config-snapshot
-```
+- **2026-12-25**: Increased memory limits (1536M/2560M), concurrency (4 agents), and timeout (600s)
+- **2026-12-13**: Previous configuration adjustments during CPU saturation incidents
+- **2026-12-XX**: Initial service deployment and configuration
