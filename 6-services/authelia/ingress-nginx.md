@@ -14,11 +14,25 @@ HTTP/2 is enabled for the following domains:
 - `koel.rohan.run.place`
 - `openhands.rohan.run.place`
 - `cockpit.rohan.run.place`
+- `ai.rohan.run.place`
+- `myai.rohan.run.place`
 
 HTTP/2 provides improved performance through:
 - **Multiplexing**: Multiple requests can be sent over a single connection, reducing latency
 - **Header compression**: HPACK compression reduces overhead for repeated headers
 - **Server push**: Allows server to proactively send resources the client is likely to request
+
+## SSE & Chunked Encoding Support
+
+### AI Gateway (`ai.rohan.run.place`)
+- **Standard HTTP/2**: Enabled for the main AI Gateway at `100.100.224.19:4000`
+- **API routes**: `/v1/chat/completions`, `/v1/models`, `/v1/responses` with standard HTTP/2 multiplexing
+
+### AI Copilot (`myai.rohan.run.place`)
+- **HTTP/2 + Chunked encoding**: Enabled for AI Copilot streaming endpoints
+- **SSE compatibility**: Optimized for Server-Sent Events with `Connection: keep-alive` and `chunked_transfer_encoding on`
+- **Upstream proxy**: Configured for AI Copilot's streaming API at `172.18.0.1:1777`
+- **Real-time streaming**: Supports real-time AI responses with proper chunked transfer encoding
 
 ## Health
 
