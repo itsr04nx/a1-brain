@@ -12,6 +12,8 @@ HTTP/2 is enabled for the following domains:
 - `auth.rohan.run.place`
 - `opencode.rohan.run.place` 
 - `koel.rohan.run.place`
+- `openhands.rohan.run.place`
+- `cockpit.rohan.run.place`
 
 HTTP/2 provides improved performance through:
 - **Multiplexing**: Multiple requests can be sent over a single connection, reducing latency

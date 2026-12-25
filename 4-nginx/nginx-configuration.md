@@ -48,6 +48,7 @@ server {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
+    http2 on;
     server_name auth.rohan.run.place;
     
     ssl_certificate /etc/nginx/ssl/authelia.crt;
