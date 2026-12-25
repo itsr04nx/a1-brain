@@ -131,7 +131,7 @@ journalctl -u firm-graphify-rebuild -n 10
 
 ## Change Log
 
-- **2026-12-25**: Updated rebuild timer to run every 30 minutes. Enhanced build script with improved error handling and performance optimizations.
+- **2026-12-25**: Updated rebuild timer configuration to run every 30 minutes instead of daily. Enhanced build script with improved error handling, performance optimizations, and better memory management (MemoryHigh=384M, MemoryMax=768M).
 - **2026-12-25**: Initial deployment. Added systemd services, build script, query server, and cross-repo entity enrichment.
 
 ## Related Services

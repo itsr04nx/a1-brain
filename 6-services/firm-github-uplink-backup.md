@@ -97,7 +97,7 @@ Uses `REPOS_REGISTRY` from `/home/ubuntu/Workspace/repo-explorer/config.py` to d
 
 ## Change Log
 
-- **2026-12-25**: Enhanced secret redaction with improved detection patterns and faster execution via `--skip-mirror-sync` option.
+- **2026-12-25**: Enhanced secret redaction with improved detection patterns including enhanced private key detection, GitHub token patterns, and API key redaction. Added `--skip-mirror-sync` option for faster execution when local repositories are already synchronized. Updated service configuration to use Python3 and improved error handling.
 - **2026-12-25**: Initial deployment. Replaced private repo backup with public sanitized backup approach. Added comprehensive secret redaction and file exclusion rules.
 
 ## Related Services

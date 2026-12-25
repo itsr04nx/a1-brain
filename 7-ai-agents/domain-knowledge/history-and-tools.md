@@ -51,6 +51,8 @@ curl -X POST http://127.0.0.1:17178/mcp \
   -d '{"jsonrpc":"2.0","method":"tools/list","params":{},"id":1}'
 ```
 
+**Note**: Updated 2026-12-25 with enhanced tool definitions and improved timeout handling (20s default).
+
 ## Code & infra repo history (`firm-change`)
 
 Repos tracked by `firm-change` (including `authelia-nginx`, `browser-gateway`,
