@@ -42,6 +42,14 @@
 | **Mailpit** | `micro-1` (`100.100.224.19`) | `1025` (SMTP), `8025` (UI) | Alert/dev SMTP sink & catch-all web inbox |
 | **SnappyMail** | `a1` | `8888` | Webmail frontend client |
 
+## Internal Services (Systemd)
+
+| Service | Host | Ports | Purpose |
+|---|---|---|---|
+| **Firm Graphify** | `a1` | `127.0.0.1:17179` | Knowledge Graph Query Server - AST analysis, cross-repo entity correlation, community clustering |
+| **Firm Graphify Rebuild** | `a1` | (timer-triggered) | Incremental AST knowledge graph rebuild via `firm-graphify-build` |
+| **Firm GitHub Uplink Backup** | `a1` | (timer-triggered) | Daily secret-redacted backup of all 15 firm repos to public GitHub (`itsr04nx/*`) |
+
 *For SMTP, port 25 restrictions, and catch-all subdomain architecture, see [email-and-smtp-guide.md](../email-and-smtp-guide.md).*
 
 ---
