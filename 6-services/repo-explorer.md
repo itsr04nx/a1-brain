@@ -12,6 +12,7 @@ Features:
 - Live production services matrix with health probes
 - GitHub uplink (issues/PRs) integration
 - **GitHub-Actions-style workflow monitor** (`/actions`, `/actions/<id>`, `/repo/<id>/actions`) for `firm-doc-hook` doc-sync pipeline — per-repo tab, pipeline steps & console log viewer
+- **AI-Powered Code Chat** (`/chat`) — Integrated chat interface for discussing code, asking questions about repositories, and getting AI assistance with code analysis and explanations
 - **Firm Code Intelligence API** (`/api/intel/*`) — Sourcegraph-style cross-repo search, symbols, references, correlation & dependency analysis via SQLite FTS5 index
 - **MCP Server** (`firm-code-intel-mcp`) — Model Context Protocol server exposing code intelligence tools for AI agents
 
@@ -41,6 +42,23 @@ The service provides a Sourcegraph-compatible API at `/api/intel/*` for cross-re
 - **`GET /api/intel/refs?symbol=<name>&repo=<id>&limit=<N>`** — Find symbol definitions and references across repos
 - **`GET /api/intel/correlate?target=<entity>`** — Cross-correlate repos, symbols, endpoints, domains, ports, services
 - **`GET /api/intel/graph`** — Dependency graph showing repo coupling via shared entities
+
+## AI-Powered Code Chat
+
+The service includes an integrated chat interface for AI-powered code assistance and discussion:
+
+- **Route**: `/chat` — Main chat interface
+- **Features**:
+  - Ask questions about code, repositories, and project structure
+  - Get AI assistance with code analysis and explanations
+  - Discuss code changes and implementation approaches
+  - Context-aware responses based on repository content
+- **Implementation**: 
+  - Module: `repo_explorer/sg_chat.py` (415 lines)
+  - Views: Updated in `repo_explorer/views_portal.py`
+  - Styling: `static/sg_chat.css` (343 lines)
+  - Functionality: `static/sg_chat.js` (228 lines)
+- **Access**: Available via the main navigation bar in the repo-explorer interface
 
 ## Nginx Configuration
 
@@ -93,3 +111,4 @@ curl -sk https://repo.rohan.run.place/health
 - **2026-12-16**: Service created and deployed. systemd unit + nginx config added. Authelia SSO integration configured.
 - **2026-12-23**: Added GitHub-Actions-style `/actions` workflow monitor (commit 0e22113). New routes: `/actions`, `/actions/<id>`, `/repo/<id>/actions`, POST `/actions/dispatch`, POST `/actions/<id>/skip`, POST `/actions/<id>/requeue`. New module `repo_explorer/views_actions.py`, stylesheet `static/actions.css`. Reads from `firm-doc-hook` events DB (`/var/lib/firm-doc-hook/events.db`). Dispatcher timer `firm-doc-hook-dispatch.timer` (2m loop, 5m debounce).
 - **2026-12-25**: Registered firm-site repo (firm.rohan.run.place) with Kuma monitor #45. Added `firm-site` to `REPOS_REGISTRY` in `repo_explorer/config.py` and `HOOKED_REPOS` in `repo_explorer/views_actions.py`.
+- **2026-12-25**: Added AI-Powered Code Chat functionality (commit edfba0c). New chat interface at `/chat` with AI assistance for code discussions and analysis. Added `repo_explorer/sg_chat.py` module, updated `repo_explorer/views_portal.py`, and added `static/sg_chat.css` and `static/sg_chat.js` for styling and functionality.
