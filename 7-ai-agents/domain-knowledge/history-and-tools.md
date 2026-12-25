@@ -39,6 +39,18 @@ sudo firm-config-snapshot                                 # record now
 Repo: `/var/lib/firm-config-history` (readable by the `paperclip` group). Commit
 messages list changed files; the tree mirrors absolute paths without the leading `/`.
 
+## Code intelligence MCP (`firm-code-intel-mcp`)
+
+Stdio MCP server exposing Firm Sourcegraph + Graphify (graphifyy) granular AI tools.
+Provides cross-repo code search, symbol finding, reference tracking, and entity correlation.
+
+```bash
+# Test the MCP server
+curl -X POST http://127.0.0.1:17178/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"tools/list","params":{},"id":1}'
+```
+
 ## Code & infra repo history (`firm-change`)
 
 Repos tracked by `firm-change` (including `authelia-nginx`, `browser-gateway`,

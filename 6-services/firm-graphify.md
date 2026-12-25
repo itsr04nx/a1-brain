@@ -19,7 +19,7 @@ Firm Graphify is a knowledge graph system that provides cross-repo code analysis
 
 - **Query Server**: `firm-graphify.service` (runs on `127.0.0.1:17179`)
 - **Rebuild Service**: `firm-graphify-rebuild.service` (oneshot, triggered by timer)
-- **Rebuild Timer**: `firm-graphify-rebuild.timer` (incremental rebuilds)
+- **Rebuild Timer**: `firm-graphify-rebuild.timer` (incremental rebuilds every 30 minutes)
 - **Build Script**: `/usr/local/bin/firm-graphify-build`
 - **Query Script**: `/usr/local/bin/firm-graphify-server`
 - **Data Directory**: `/var/lib/firm-graphify/`
@@ -73,6 +73,7 @@ Entity Enrichment → Community Clustering → Final Outputs
 | Check Query Service | `systemctl status firm-graphify` |
 | Manual Rebuild | `sudo systemctl start firm-graphify-rebuild` |
 | Check Rebuild Timer | `systemctl status firm-graphify-rebuild.timer` |
+| **Timer Schedule**: Runs every 30 minutes after boot (22:00 UTC daily for GitHub backup) |
 | View Logs | `journalctl -u firm-graphify -f` |
 | View Rebuild Logs | `journalctl -u firm-graphify-rebuild -f` |
 
@@ -130,6 +131,7 @@ journalctl -u firm-graphify-rebuild -n 10
 
 ## Change Log
 
+- **2026-12-25**: Updated rebuild timer to run every 30 minutes. Enhanced build script with improved error handling and performance optimizations.
 - **2026-12-25**: Initial deployment. Added systemd services, build script, query server, and cross-repo entity enrichment.
 
 ## Related Services

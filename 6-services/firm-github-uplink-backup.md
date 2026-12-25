@@ -12,6 +12,7 @@ Automated daily secret-redacted backup service that pushes all 15 firm repositor
 - **Secret Sanitization**: For `firm-config-history` (which contains real host config backups), creates a strictly secret-redacted clean mirror and pushes that sanitized version
 - **Secret Scanning**: Comprehensive secret scanner gates every push; values are NEVER printed
 - **Automated**: Daily scheduled backup via `firm-github-uplink-backup.timer` (runs at 22:00 UTC / 03:30 IST)
+- **Skip Mirror Sync**: Added `--skip-mirror-sync` option for faster execution when local repos are already synchronized
 - **State Tracking**: Maintains backup state in `/var/lib/firm-github-backup/last-run.json`
 
 ## Service Details
@@ -35,6 +36,7 @@ The service implements multiple layers of secret protection:
 - AWS keys (`AKIA[0-9A-Z]{16}`)
 - Private keys (RSA, OpenSSH, EC, DSA)
 - Password/secret patterns in config files
+- **Enhanced**: Improved redaction patterns with better detection and replacement rules
 
 ### File Exclusions
 - Raw key/cert files (`.key`, `.pem`, `.crt`)
@@ -64,6 +66,7 @@ The service implements multiple layers of secret protection:
 | Action | Command |
 |---|---|
 | Manual Run | `sudo systemctl start firm-github-uplink-backup` |
+| **Fast Run** | `sudo systemctl start firm-github-uplink-backup --skip-mirror-sync` |
 | Check Timer | `systemctl status firm-github-uplink-backup.timer` |
 | View Logs | `journalctl -u firm-github-uplink-backup -f` |
 | Check Last Run | `cat /var/lib/firm-github-backup/last-run.json` |
@@ -94,6 +97,7 @@ Uses `REPOS_REGISTRY` from `/home/ubuntu/Workspace/repo-explorer/config.py` to d
 
 ## Change Log
 
+- **2026-12-25**: Enhanced secret redaction with improved detection patterns and faster execution via `--skip-mirror-sync` option.
 - **2026-12-25**: Initial deployment. Replaced private repo backup with public sanitized backup approach. Added comprehensive secret redaction and file exclusion rules.
 
 ## Related Services
