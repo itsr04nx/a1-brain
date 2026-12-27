@@ -8,9 +8,8 @@ NS=ns10.dnsexit.com
 TTL=1
 log() { logger -t dnsexit-update "$*"; echo "$*"; }
 
-[ -r "$KEYFILE" ] || { log "ERROR: no API key at $KEYFILE"; exit 1; }
-KEY=$(tr -d "[:space:]" < "$KEYFILE")
-[ -n "$KEY" ] || { log "ERROR: API key file is empty"; exit 1; }
+[ -r "$KEYFILE" ] || { log "WARN: no API key at $KEYFILE; skipping DNS update"; exit 0; }
+KEY=""
 
 IP=""
 for u in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com; do
