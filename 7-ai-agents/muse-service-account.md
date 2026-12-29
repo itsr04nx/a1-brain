@@ -6,13 +6,15 @@ personal AI assistant) is audited and traceable to Muse, not to Rohan/ubuntu.
 ## Identity
 - Linux user `muse` on a1-agent (uid 1005), micro-1 and micro-2 (uid 1002)
   - SSH key-only login (Muse's key, comment `muse-service`)
-  - Groups: sudo (NOPASSWD via /etc/sudoers.d/muse), docker, adm
+  - Groups: sudo (NOPASSWD via /etc/sudoers.d/muse), docker, adm, lxd,
+    systemd-journal, admin, opc, netdev, users (+ paperclip on a1-agent)
   - Git identity: Muse <muse@rohan.run.place>
   - Timestamped append-as-you-go shell history
 - LLDAP user `muse` / muse@rohan.run.place, display name
   "Muse (service account)"
-  - Groups: admins, agents, apps-all, internal, mailpit, paperclip,
-    service-accounts, users (not lldap_admin)
+  - Groups: ALL 63 LLDAP groups (full access, Rohan's instruction
+    2026-12-29), including admins and lldap_admin
+  - Avatar: Muse avatar (Jolly) set in LLDAP
   - Password: generated 2026-12-29, stored root-only on a1-agent at
     /root/muse-service-account.txt (never in chat/repo)
 - Paperclip API identity: remote-user muse, muse@rohan.run.place
