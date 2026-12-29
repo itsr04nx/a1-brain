@@ -49,3 +49,12 @@ Originally applied via ubuntu, recorded here for attribution:
   rohan/admin OpenCode daemons.
 - Removed ff-test and OpenHands containers + OpenHands image.
 - Created this service account (Linux + LLDAP + auditd).
+
+## UI fixes 2026-12-29 (Run UI dark/light audit, Rohan approved "implement everything")
+- P0 auth login dark: portal.css dark card/input/passkey surfaces (specificity fix), authelia-nginx 962de84 (no remote). opencode.service restored (opencode-host 302 not 503); 50x.html dark-aware (untracked, gitignored).
+- P1 incidents: toolbar/table tokenized, sticky scrollable table, incident-viewer fb210b0 pushed.
+- P1 myapps/browser: diagnosis only — cold-start Selkies + CPU saturation (load ~12/2vCPU), sessions ff-muse/ff-rohan verified up; browser-infra 2190e30 (no remote). Resource-model decision pending Rohan.
+- P2 run-ui v1.2.1: placeholder/muted/subtle contrast, input bg/border + control-border tokens, custom checkbox/radio/switch, theme-aware palette docs; 9f3846f local (push 403 r04nx/run-ui).
+- P2 myai empty/error states + header nowrap: d8e2d2b pushed. AI gateway dashboard (micro-1) skeleton/error states: ai-gateway 427a5ee (no remote), live bind-mount, no restart.
+- P3 headers/anti-flash/tables: jobs 2d31a53, db-explorer 4fd742c, repo-explorer 02714fd, all pushed. Paperclip follows global rui_theme via nginx sub_filter (in 962de84), anti-flash bg paint.
+- Note: authelia docker-compose.yml secrets transited a tool transcript during P0 work — rotation recommended (Redis/LLDAP/mail). Not repeated anywhere.
