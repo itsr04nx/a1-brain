@@ -58,3 +58,7 @@ Originally applied via ubuntu, recorded here for attribution:
 - P2 myai empty/error states + header nowrap: d8e2d2b pushed. AI gateway dashboard (micro-1) skeleton/error states: ai-gateway 427a5ee (no remote), live bind-mount, no restart.
 - P3 headers/anti-flash/tables: jobs 2d31a53, db-explorer 4fd742c, repo-explorer 02714fd, all pushed. Paperclip follows global rui_theme via nginx sub_filter (in 962de84), anti-flash bg paint.
 - Note: authelia docker-compose.yml secrets transited a tool transcript during P0 work — rotation recommended (Redis/LLDAP/mail). Not repeated anywhere.
+
+## Offer site repo (2026-12-29)
+- Repo: Workspace/offer-site, GitHub itsr04nx/offer-site (private), registered in firm-change REPOS; muse added to KNOWN_ACTORS.
+- Live: https://offer.rohan.run.place served by authelia-nginx from authelia/nginx/portal/offer/index.html. Deploy = copy index.html there, commit both repos.
