@@ -23,8 +23,19 @@ done
 
 changed=""
 for n in $NAMES; do
-  cur=$(dig +short +time=4 +tries=2 A "$n.$DOMAIN" "@$NS" 2>/dev/null | head -1)
-  [ "$cur" = "$IP" ] || changed="$changed $n"
+  cur=""
+  for attempt in 1 2 3; do
+    cur=$(dig +short +time=4 +tries=2 A "$n.$DOMAIN" "@$NS" 2>/dev/null | head -1)
+    [ -n "$cur" ] && break
+    sleep 2
+  done
+  if [ -z "$cur" ]; then
+    # Empty answer = lookup failure, not proof the record is wrong.
+    # Treating it as "changed" caused spurious updates and SEV-1 flaps.
+    log "WARN: could not resolve $n.$DOMAIN via $NS; skipping this run"
+  elif [ "$cur" != "$IP" ]; then
+    changed="$changed $n"
+  fi
 done
 
 if [ -z "$changed" ]; then
@@ -60,15 +71,22 @@ if [ "$code" != "0" ]; then
   exit 1
 fi
 
-sleep 5
-bad=""
-for n in $changed; do
-  cur=$(dig +short +time=4 +tries=2 A "$n.$DOMAIN" "@$NS" 2>/dev/null | head -1)
-  [ "$cur" = "$IP" ] || bad="$bad $n"
+# DNSExit accepted the update (code=0). Poll briefly for visibility, but
+# propagation lag is not a failure: the next timer run re-checks in 5 min.
+# Exiting 1 here flipped jobs /api/health to 503 and paged a SEV-1.
+bad="$changed"
+for attempt in 1 2 3 4 5 6; do
+  sleep 5
+  bad=""
+  for n in $changed; do
+    cur=$(dig +short +time=4 +tries=2 A "$n.$DOMAIN" "@$NS" 2>/dev/null | head -1)
+    [ "$cur" = "$IP" ] || bad="$bad $n"
+  done
+  [ -z "$bad" ] && break
 done
 if [ -n "$bad" ]; then
-  log "WARN: accepted but not visible yet:$bad"
-  exit 1
+  log "WARN: update accepted but not visible yet:$bad (will re-check next run)"
+  exit 0
 fi
 log "ok: updated$changed -> $IP"
 exit 0
