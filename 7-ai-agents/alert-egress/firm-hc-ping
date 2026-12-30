@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Healthchecks.io dead-man ping helper for Firm timers.
+
+Usage:
+  firm-hc-ping <check-name> [--start|--fail|--success]
+
+Intended use as a systemd drop-in on a timer's service:
+  [Service]
+  ExecStopPost=/usr/local/bin/firm-hc-ping <check-name>
+
+systemd sets SERVICE_RESULT / EXIT_CODE / EXIT_STATUS for ExecStopPost;
+when no explicit flag is given, exit code 0 pings success and anything
+else pings <url>/fail.
+
+Ping URLs come from /etc/firm-healthchecks.env (root-only, mode 600;
+KEY=VALUE lines, key = HC_<CHECK_NAME uppercased, '-' -> '_'>, e.g.
+HC_WORKSPACE_BACKUP=https://hc-ping.com/<uuid>). The URL itself is the
+secret, so it never lives in a repo or unit file.
+
+Safety: if the env file or the key is missing, this exits 0 silently.
+Installing the drop-in before the Healthchecks check exists therefore
+cannot break or slow the timer. Network errors are swallowed (10s
+timeout, 2 retries) for the same reason; the missing ping is exactly
+what Healthchecks will alert on.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+import urllib.request
+
+ENV_FILE = os.environ.get("FIRM_HC_ENV_FILE", "/etc/firm-healthchecks.env")
+
+
+def ping_url(check: str) -> str:
+    key = "HC_" + check.upper().replace("-", "_")
+    if os.environ.get(key):
+        return os.environ[key].strip()
+    try:
+        with open(ENV_FILE, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                if k.strip() == key:
+                    return v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def main(argv) -> int:
+    if len(argv) < 2:
+        print("usage: firm-hc-ping <check-name> [--start|--fail|--success]", file=sys.stderr)
+        return 0  # never fail a unit over a ping helper misconfiguration
+    check = argv[1]
+    mode = argv[2] if len(argv) > 2 else ""
+    if mode not in ("--start", "--fail", "--success", ""):
+        mode = ""
+    if not mode:
+        exit_code = os.environ.get("EXIT_CODE", "")
+        result = os.environ.get("SERVICE_RESULT", "")
+        mode = "--success" if exit_code in ("", "0") and result in ("", "success") else "--fail"
+    url = ping_url(check)
+    if not url:
+        return 0  # not configured yet: silent no-op
+    if mode == "--start":
+        url = url.rstrip("/") + "/start"
+    elif mode == "--fail":
+        url = url.rstrip("/") + "/fail"
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "firm-hc-ping/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                resp.read()
+            return 0
+        except Exception:  # noqa: BLE001 - a failed ping must not fail the job
+            if attempt < 2:
+                time.sleep(2)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

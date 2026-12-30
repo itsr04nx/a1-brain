@@ -1,0 +1,158 @@
+# Firm external monitoring + Resend alert egress (Phase 1 items 3+4, prep)
+
+Prepared 2026-12-31 by Muse. No external accounts created; everything here
+is inert until Rohan/parent creates the Resend / Healthchecks.io /
+UptimeRobot accounts and fills the env files. See
+`~/workspace/firm-offload-audit.md` §3/§6 (local) for the audit context.
+
+## 1. Alert-ingest inventory (as found)
+
+- Service: `homelab-alert-ingest.service` on a1-agent, User=paperclip,
+  ExecStart `/usr/local/bin/homelab-alert-ingest` (650-line Python,
+  root-owned). **It is not in any firm-change tracked repo** — the binary
+  in /usr/local/bin is the only copy, which is why the egress module and
+  the ingest patch live here in the memory repo.
+- Listens 172.30.0.1:17175; `POST /hooks/kuma`, `POST /hooks/netdata`,
+  `GET /health`, `GET /alerts`. Token auth via `X-Alert-Token`.
+- Config: `/etc/homelab-alert-ingest/config.json` (root:paperclip 640),
+  keys: `paperclip_url, company_id, assignee_agent_id, origin_user,
+  token_file, listen_host, listen_port, email_fallback, email_to`.
+  Token file alongside it. State: `/var/lib/homelab-alert-ingest/alerts.db`.
+- Normal path: creates/updates a Paperclip issue for the IT Admin agent
+  and wakes it. **Email is only a fallback** when Paperclip handling
+  raises: `fallback_email()` -> `firm_mail_lib.send_and_record_email()`
+  -> SMTP_SSL 127.0.0.1:465 (docker-mailserver on a1, config
+  `/etc/firm-mail/config.json`, keys incl. `smtp_host/smtp_port/smtp_user/
+  smtp_pass/imap_*`) to `email_to` (it-admin-agent@rohan.run.place).
+  Note: despite the audit shorthand, this path is **not Mailpit**;
+  Mailpit is the dev/alert sink container on micro-1 and is not in the
+  alert-ingest send path.
+- Dedupe/guards already present: dedupe key `source:target_id`, 6h window
+  (12h for cpu/ram/disk resource targets), identical DOWN <3min ignored,
+  duplicate recovery <1h ignored, wake cooldown 30min (60min resource),
+  storm guard >8 new issues/10min collapses to one ALERT STORM task,
+  core-parent (authelia/redis/nginx/lldap) downstream collapse.
+- Telegram: **no bot token / telegram config found** in systemd units,
+  /usr/local/bin, /usr/local/lib, alert-ingest or firm-mail config on a1,
+  nor systemd//usr/local/bin on micro-1 (existence check only).
+
+## 2. Resend egress (ready-to-enable, deployed inert)
+
+- New module `/usr/local/lib/firm_alert_egress.py` (source:
+  `firm_alert_egress.py` here), imported by alert-ingest (patch:
+  `homelab-alert-ingest-resend.patch`).
+- Config via environment or `/etc/homelab-alert-ingest/alert-egress.env`
+  (root:paperclip 640, template `alert-egress.env.example`, installed
+  empty): `RESEND_API_KEY`, `ALERT_FROM`, `ALERT_TO` (comma-separated),
+  optional `RESEND_DAILY_LIMIT` (default 90), `ALERT_COOLDOWN_SEC`
+  (default 3600), `RESEND_API_URL` (test override).
+- Behaviour: key absent -> existing local SMTP fallback, byte-for-byte
+  the old behaviour. Key present -> Resend `POST /emails`; on Resend
+  error -> local SMTP fallback. New SEV-1 (and ALERT STORM) issues also
+  send an external paging copy via Resend only (no local copy, so
+  nothing changes until the key exists).
+- Rate guard (persisted `/var/lib/homelab-alert-ingest/egress-state.json`):
+  token bucket burst 10, refill = daily-limit/day; hard cap 90/day UTC
+  (under Resend free 100/day); per-dedupe-key cooldown 1h. Suppressed
+  sends are not rerouted locally.
+- Tests: `test_firm_alert_egress.py` — 8 mock tests (send shape, no-key
+  fallback/skip, cooldown, daily cap, burst bucket, Resend-error
+  fallback). No real key, no real email.
+- Enable (after account + domain verified, §5): fill the env file,
+  `systemctl restart homelab-alert-ingest`, watch
+  `journalctl -u homelab-alert-ingest` for `external notify resend-sent`
+  / `fallback email egress ...`. Rollback: empty the env file + restart.
+
+## 3. Healthchecks.io readiness
+
+- Helper `/usr/local/bin/firm-hc-ping` installed on a1 + micro-1
+  (source `firm-hc-ping` here). Reads ping URLs from root-only
+  `/etc/firm-healthchecks.env` (600; template
+  `firm-healthchecks.env.example`, installed empty/commented).
+  Missing file/key = silent exit 0, so drop-ins are safe to install
+  before checks exist. All candidate services run as root (no User=),
+  so the root-only env file is readable from ExecStopPost.
+- **No drop-ins installed yet and no timers touched.** Once ping URLs
+  exist, add per service:
+  `/etc/systemd/system/<unit>.service.d/healthchecks.conf` with
+  `[Service]\nExecStopPost=/usr/local/bin/firm-hc-ping <check-name>`
+  then `systemctl daemon-reload`. ExecStopPost sees EXIT_CODE/
+  SERVICE_RESULT: success pings the check, failure pings `<url>/fail`.
+
+Candidate checks (start with daily/backup; schedules UTC as configured):
+
+| Host | Unit | Schedule | Suggested HC period / grace |
+|---|---|---|---|
+| a1 | workspace-backup.service | 03:00 + 15:00 daily | 12h / 2h |
+| a1 | paperclip-backup-rotate.service | hourly :00 | 1h / 30m |
+| a1 | firm-github-uplink-backup.service | 22:00 UTC daily | 1d / 2h |
+| a1 | uptime-kuma-backup.service | 03:40 daily | 1d / 2h |
+| a1 | firm-stale-sweep.service | 03:30 UTC daily | 1d / 2h |
+| micro-1 | ai-gateway-db-backup.service | 03:45 daily | 1d / 2h |
+
+Later/optional (higher frequency, alert-fatigue risk): dnsexit-update
+(5m), firm-config-snapshot (10m), firm-repo-sync (15m), certbot (12h,
+both hosts). Recommend adding dnsexit-update only after the daily set
+has run quiet for a week; period 5m / grace 10m.
+
+## 4. External probe spec (UptimeRobot or equivalent)
+
+Verified from a1 with `curl -I` 2026-12-31 ~02:10 IST. Caveat: from a1,
+public DNS resolves to a1's own public IP (130.210.25.74; apex
+92.4.81.80), so this proves vhost semantics, not external reachability —
+the external monitor itself is the real test. Do not follow redirects
+for the 301/302 checks, and never probe with credentials.
+
+| Monitor | URL | Expect | Keyword |
+|---|---|---|---|
+| offer | https://offer.rohan.run.place/ | 200 | `The $0 Firm` |
+| auth | https://auth.rohan.run.place/ | 200 | `Sign In` |
+| apex | https://rohan.run.place/ | 301, Location https://firm.rohan.run.place/ | — |
+| paperclip | https://paperclip.rohan.run.place/ | 302 to auth.rohan.run.place (nginx+Authelia alive) | — |
+| mailpit (optional) | https://mailpit.rohan.run.place/ | 302 to auth | — |
+| firm (optional) | https://firm.rohan.run.place/ | 200 | — |
+
+Suggested: 5-min interval, alert after 2 consecutive failures, notify
+an external mailbox (and Telegram if Rohan creates a bot — none exists
+today). Note offer/auth/paperclip share a1, so correlated down alerts
+are expected; apex is a different host and helps distinguish DNS/apex
+vs a1 failure.
+
+## 5. Account-side steps for Rohan/parent (browser work, not done here)
+
+Account email rule: rohan@rohan.run.place, Gmail only if domain refused;
+add Gmail as recovery/secondary wherever allowed (domain-expiry risk).
+
+Resend:
+1. Create account, add domain rohan.run.place.
+2. Add the DNS records Resend shows at DNSExit: DKIM TXT
+   (`resend._domainkey`), return-path/MX+SPF on the `send` subdomain
+   (exact host/values come from the Resend dashboard — do not guess).
+3. DMARC caution: current DMARC is p=quarantine with strict alignment
+   (adkim=s, aspf=s). Resend DKIM signs with d=rohan.run.place so DKIM
+   alignment passes; SPF alignment will not (return path is a
+   subdomain) — that is acceptable while DKIM aligns, but do not relax
+   DMARC or edit the existing mailserver SPF/DKIM records to "fix" it
+   without checking existing mail flow first.
+4. Create an API key (sending access only), fill
+   `/etc/homelab-alert-ingest/alert-egress.env` on a1
+   (RESEND_API_KEY, ALERT_FROM e.g. `Firm Alerts <alerts@rohan.run.place>`,
+   ALERT_TO = external mailbox), restart homelab-alert-ingest, send a
+   test by temporarily lowering ALERT_COOLDOWN_SEC or triggering a
+   controlled SEV-1, confirm delivery + journal `resend-sent`.
+5. Free tier 100/day; egress guard caps at 90/day by default.
+
+Healthchecks.io:
+1. Create account + project; create the 6 checks in §3 with the
+   period/grace shown; set notification to external email/Telegram.
+2. Put each ping URL into `/etc/firm-healthchecks.env` on the right
+   host (HC_<UNIT> keys, see template), install the ExecStopPost
+   drop-ins listed in §3, daemon-reload, run each service once
+   (`systemctl start <unit>`) and confirm the check turns green.
+
+UptimeRobot (or Better Stack / Uptime Kuma external):
+1. Create account; add the monitors in §4 exactly as specified
+   (keyword check for offer/auth, status-code checks, no redirect
+   following for apex/paperclip).
+2. Alert contacts: external email (+ Telegram if created); 2-failure
+   threshold to avoid flap noise.

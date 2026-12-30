@@ -1,0 +1,113 @@
+--- a/usr/local/bin/homelab-alert-ingest
++++ b/usr/local/bin/homelab-alert-ingest
+@@ -68,6 +68,7 @@
+                 fallback_email(
+                     f"[ALERT] {alert['severity']} · {alert['target']} · {alert['status']}",
+                     issue_markdown(alert, created=True),
++                    dedupe_key=f"{alert['source']}:{alert['target_id']}",
+                 )
+             except Exception:  # noqa: BLE001
+                 log("fallback email also failed")
+@@ -182,32 +183,69 @@
+         return json.loads(raw) if raw else {}
+ 
+ 
+-def fallback_email(subject: str, body: str) -> None:
+-    """Last-resort delivery if Paperclip is unreachable."""
++def _local_smtp_email(subject: str, body: str) -> None:
++    """Existing local delivery: firm_mail_lib -> docker-mailserver SMTP."""
++    import firm_mail_lib as fml  # type: ignore
++
++    mail_cfg = fml.load_config()
++    agent = {
++        "id": "alert-ingest",
++        "name": "Homelab Monitoring",
++        "_mailbox": "admin@rohan.run.place",
++        "title": "Automated Monitoring",
++    }
++    fml.send_and_record_email(mail_cfg, agent, [CFG["email_to"]], subject, body)
++
++
++def fallback_email(subject: str, body: str, dedupe_key: str = "") -> None:
++    """Last-resort delivery if Paperclip is unreachable.
++
++    External egress first (Resend, when RESEND_API_KEY/ALERT_FROM/ALERT_TO
++    are configured in the environment or
++    /etc/homelab-alert-ingest/alert-egress.env); otherwise, and on any
++    Resend error, the pre-existing local SMTP path. Rate/cooldown
++    suppression inside firm_alert_egress is final (no local reroute).
++    """
+     if not CFG.get("email_fallback"):
+         return
+     try:
+-        import firm_mail_lib as fml  # type: ignore
++        import firm_alert_egress as egress  # type: ignore
+ 
+-        mail_cfg = fml.load_config()
+-        agent = {
+-            "id": "alert-ingest",
+-            "name": "Homelab Monitoring",
+-            "_mailbox": "admin@rohan.run.place",
+-            "title": "Automated Monitoring",
+-        }
+-        fml.send_and_record_email(
+-            mail_cfg,
+-            agent,
+-            [CFG["email_to"]],
+-            subject,
+-            body,
++        result = egress.send_alert_email(
++            subject, body,
++            dedupe_key=dedupe_key or None,
++            fallback_fn=_local_smtp_email,
+         )
+-        log(f"fallback email sent: {subject}")
++        log(f"fallback email egress {result.get('status')}: {subject}")
+     except Exception as exc:  # noqa: BLE001
+         log(f"fallback email FAILED: {exc}")
+ 
+ 
++def notify_external(alert: Dict[str, Any], ident: str) -> None:
++    """Page outside the Firm for a newly created SEV-1 / storm alert.
++
++    No-op until Resend is configured (no local copy is sent, so current
++    behaviour is unchanged). Dedupe key is the alert identity, so the
++    egress cooldown collapses repeats for the same target.
++    """
++    if alert.get("severity") not in ("SEV-1",) and alert.get("target") != "ALERT STORM":
++        return
++    try:
++        import firm_alert_egress as egress  # type: ignore
++
++        subject = f"[ALERT] {alert['severity']} · {alert['target']} · {alert['status']}"
++        body = issue_markdown(alert, created=True)
++        if ident:
++            body += f"\n\nPaperclip task: {ident} (https://paperclip.rohan.run.place)"
++        result = egress.send_alert_email(
++            subject, body,
++            dedupe_key=f"{alert['source']}:{alert['target_id']}",
++        )
++        log(f"external notify {result.get('status')}: {subject}")
++    except Exception as exc:  # noqa: BLE001
++        log(f"external notify FAILED: {exc}")
++
++
+ def record_event(source: str, target: str, status: str, action: str, ident: str = "", detail: str = "") -> None:
+     with db() as conn:
+         conn.execute(
+@@ -537,6 +575,7 @@
+                      now, now, status, "alert storm guard"),
+                 )
+             record_event(alert["source"], alert["target"], status, "created", ident, "storm guard")
++            notify_external(storm, ident)
+             return {"ok": True, "action": "storm-task-created", "issue": ident}
+ 
+         issue_id, ident = create_issue(alert)
+@@ -550,6 +589,7 @@
+                  now, now, status, alert.get("message", "")[:400]),
+             )
+         record_event(alert["source"], alert["target"], status, "created", ident, alert.get("message", ""))
++        notify_external(alert, ident)
+         return {"ok": True, "action": "created", "issue": ident}
+ 
+ 
