@@ -32,3 +32,20 @@ retrieval instead of grepping markdown files.
 - sudo systemctl disable --now firm-docs.service firm-docs-index.timer
 - rm -rf /opt/firm-docs and the firm-docs CLI; documentation grep
   workflow is unaffected. No DNS or proxy change to revert.
+
+## Agent tool access (MCP, 2026-12-31)
+- MCP stdio server: /usr/local/bin/firm-docs-mcp on a1 and micro-2
+  (source /opt/firm-docs/firm-docs-mcp.py on micro-2, stdlib only).
+  One tool: firm_docs_search {query, k} -> path/heading/snippet/score.
+- OpenCode/Paperclip config: add MCP server command
+  ["firm-docs-mcp"] (type local/stdio). No network listener added;
+  the wrapper calls the Tailscale-only API above.
+- Verified 2026-12-31: initialize + tools/list + tools/call
+  "restore from Backblaze B2 restic backup" returned the Phase 1
+  rollback runbook section 7, elapsed 0.028s.
+- AI gateway (micro-1): function-tool passthrough yes, built-in
+  web_search/web_fetch yes (Parallel MCP client + /v1/tools/search),
+  embeddings no, MCP server endpoint no, custom tool registry no.
+  Gateway-native firm_docs_search built-in (like web_search) is a
+  future gateway code change requiring a production restart;
+  MCP wrapper above needs no gateway change.
