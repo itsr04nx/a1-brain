@@ -95,3 +95,20 @@ Wave 2 internal template: incident-viewer (smallest) React+Vite proof, then jobs
 Wave 3 critical: authelia portal, browser-gateway UI, ai-gateway UI + GHCR Actions.
 Wave 4 monolith: myai split API/FE last, largest.
 Each wave: preserve design/content/API, visual regression screenshots, rollback previous artifact/tag, document Memory.
+
+## Implementation update (2026-12-31)
+- TTL pre-lowering DONE: paperclip/myapps/firm A 130.210.25.74 TTL
+  28800 -> 300 via DNSExit API from a1 as muse (API ttl 5 minutes,
+  code 0 x3). Verified TTL 300 on ns10-13.dnsexit.com, 1.1.1.1 and
+  8.8.8.8 after ~2 min authoritative propagation. Auth unchanged TTL 60.
+  Services untouched: auth 200, paperclip 302 to auth, myapps 302,
+  firm 200, MX 10 mail.rohan.run.place unchanged. No maintenance flip yet.
+- Manual flip script: `Infra/scripts/firm-failover-flip.py` in Memory repo.
+  Dry-run by default; subcommands status / lower-ttl /
+  flip-maintenance / flip-back, `--execute` to apply. Flip set
+  auth/paperclip/myapps A -> CNAME firm-maintenance.pages.dev TTL 300;
+  flip-back deletes CNAMEs and restores A 130.210.25.74 TTL 300.
+  firm/mail/apex never flipped. Key read from /etc/dnsexit/api.key
+  (sudo), never in argv/docs.
+- Next: firm-maintenance Pages project + custom domains, game-day test
+  on a throwaway hostname, then micro-1 watcher automation.
