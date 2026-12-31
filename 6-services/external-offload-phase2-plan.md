@@ -163,3 +163,28 @@ main + uplink + verify live. Rollback e25c0a3.
   Test event accepted, id e7b0c46790bd408bad597ec56d54d0bc.
 - Rollback: revert merge 6372077 on main (restores e25c0a3
   single-file site) and revert Pages build config if needed.
+
+## ai-gateway repo reconcile complete (2026-12-31, Rohan approved)
+- Production ML/adaptive code on micro-1 was byte-identical to GitHub
+  main 714ba21; a1 sync commits 9e03027/380090e carried the same tree
+  (5bbc344). Mirror HEAD had been reset by firm-repo-sync tar including
+  micro-1 .git at stale 940a9c6, losing CI files.
+- Merged in mirror /var/lib/firm-repo-mirrors/ai-gateway as Muse,
+  hooks disabled: e3fbbfc merges GitHub 714ba21, fa14930 merges a1
+  380090e (-s ours, unrelated histories). Final tree identical to
+  714ba21/380090e, diff empty.
+- Micro-1 /home/ubuntu/ai-gateway advanced to fa14930 via git bundle;
+  all production files hash-verified identical before reset, only
+  .github/workflows/build-ai-gateway.yml, docs/ghcr-ai-gateway.md and
+  .dockerignore added. Working tree clean. No container restart:
+  production container unchanged (started 2026-12-25), health 200.
+- Uplink: ai-gateway 714ba21..fa14930 fast-forward, summary 16 ok.
+- GHCR rebuild dispatched (merge push diff empty, path filter did not
+  trigger): Actions run 52918024579 success at fa14930. Unauthenticated
+  pull on micro-1 verified tag fa149307210edc988290ce75fe8ea21803ad6d61
+  digest sha256:3f7f742c7cdf016a1c4c59519a4767c051506209b11a8a93b7aee5a453ec81ff.
+- firm-repo-sync timer restarted; manual sync run success, mirror HEAD
+  unchanged fa14930, clean. Divergence root cause fixed.
+- Caveat above resolved: GHCR image now built from fully synced
+  production code. Deploy from GHCR remains a separate health-checked
+  step; rollback previous SHA tag or local compose build.
