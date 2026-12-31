@@ -222,3 +222,22 @@ main + uplink + verify live. Rollback e25c0a3.
   success. Deployed build on a1 + restart, health ok 57 incidents,
   assets/API 200, public host Authelia 302 unchanged.
   Rollback remove dist/ or revert bcefdc6 + restart service.
+
+## Wave 2 jobs + db-explorer + repo-explorer (2026-12-31, LIVE)
+- run-ui 1.2.2 (926b472): src added to package files for git-dep consumers;
+  pin git+https://github.com/itsr04nx/run-ui.git#926b472, alias source,
+  getTheme in entry. CI 52920822795 success.
+- jobs React+Vite+TS verbatim fragments/legacy, admin-only assets/APIs
+  unchanged, commits db8d373/8ed1583/54a42ba, CI 52921491930 success,
+  verified 403 no-auth / 200 admin, public 302 Authelia. Rollback
+  remove dist or revert + restart homelab-jobs. Health 503 pre-existing
+  firm-offsite-backup.timer B2 cap failure, unrelated.
+- db-explorer React+Vite+TS verbatim, RBAC admins/dba unchanged,
+  commits 161bbc7/5d73758, CI 52921473372 success, verified health/root/
+  assets 200, databases 403 nobody, public 302. Rollback remove dist
+  or revert + restart homelab-db-explorer.
+- repo-explorer server-rendered views kept, React enhancement bundle
+  dist/enhance.js, legacy static verbatim dist-first same URLs,
+  commits 55e593d/d364b9b, CI 52921518791 success, verified health,
+  style.css sha identical, public 302. Rollback rm -rf dist + restart
+  homelab-repo-explorer. Per-route React extraction is next.
