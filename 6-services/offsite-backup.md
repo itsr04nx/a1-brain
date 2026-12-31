@@ -13,15 +13,51 @@ enabled same day: INCLUDE_WORKSPACES=1 both hosts, a1 snapshot
 9facc654 incl. 7 workspace tarballs (2.463 GiB restore, check
 clean), micro-1 ef664e26, bucket ~2.23 GiB of 10 GB free. Split
 retention: core 7d/4w/3m, workspaces keep-last 3. B2 403 daily
-caps hit after repeated check/stats; verify next run after reset. See external-offload-phase1-rollback.md section 7.
+caps hit after repeated check/stats; cap-aware fix below. See external-offload-phase1-rollback.md section 7.
+
+## B2 daily caps + cap-aware deferral (2026-12-31, Muse)
+
+Root cause of jobs `/api/health` 503: B2 free caps (2,500 Class B +
+1 GB downloads/day, reset 00:00 GMT) were burned by repeated
+check/stats plus cache-less restic runs (systemd had no HOME, so every
+invocation re-downloaded index/parent trees). Restic then retried each
+blob for hours; the killed daily unit sat `failed`, and jobs' 15-min
+grace cannot help a daily timer, so health stayed 503 until next run.
+
+Fix, both hosts, verified 2026-12-31: script streams restic output and
+stops it on the first cap error (both the full "cap exceeded" text and
+the bare `b2_download_file_by_name: 403:` Stat/Delete shape), exiting
+75. Unit declares `SuccessExitStatus=75`; jobs treats declared
+SuccessExitStatus codes as `degraded` (health 200 + `degraded_timers`),
+never failed/503. Real errors still fail the unit. Transaction diet:
+HOME/XDG cache always on, one `cat config` preflight before staging
+(no snapshots probe/listing, never re-init an initialised repo),
+16 MiB packs, `restic check` weekly via `/var/lib/firm-offsite-backup/
+last-check` marker (hosts seeded 3 days apart; cap-deferred check
+retries next day), timers staggered micro-1 04:15 / a1 04:45 UTC.
+State markers in `/var/lib/firm-offsite-backup/`: `repo-initialised`,
+`cap-deferred` (next run clears stale locks), `last-check`,
+`last-success`. Verified: manual a1 run on the capped day deferred in
+~3 s, Result=success exit 75, zero failed units, jobs health 200
+degraded. Next runs 2027-01-01 after the 00:00 GMT cap reset.
+Config backups: `/root/backups/firm-offsite-cap-fix-*/` on both hosts.
+
+Healthchecks: drop-ins installed
+(`firm-offsite-backup.service.d/healthchecks.conf`) pinging success
+only when `EXIT_STATUS=0`, so a cap-deferred run never pings success
+and a persistently capped backup dead-man alerts. Still TODO: create
+the Healthchecks checks (suggested period 1 day, grace 12 h) and add
+`HC_FIRM_OFFSITE_BACKUP` (a1) / `HC_FIRM_OFFSITE_BACKUP_MICRO1`
+(micro-1) to `/etc/firm-healthchecks.env`; until then the drop-in is a
+silent no-op.
 
 ## Installed (a1-agent and micro-1)
 
 - `restic` + `sqlite3` via apt (a1: restic 0.16.4, micro-1: restic 0.18.1).
 - `/usr/local/bin/firm-offsite-backup.sh` — staging + backup + retention.
-- `/etc/systemd/system/firm-offsite-backup.{service,timer}` — daily
-  04:15 UTC (+ up to 10 min jitter), after the on-host backup jobs.
-  Timer **enabled** 2026-12-31 on both hosts.
+- `/etc/systemd/system/firm-offsite-backup.{service,timer}` — daily,
+  micro-1 04:15 UTC / a1 04:45 UTC (+ up to 10 min jitter), after the
+  on-host backup jobs. Timer **enabled** 2026-12-31 on both hosts.
 - `/root/firm-offsite-backup.env` (root-only, 600) — live credentials (root:root 600).
   The script refuses to run while any value still starts with `CHANGE_ME`.
 
@@ -45,7 +81,7 @@ micro1 profile: `sqlite3 .backup` of `gateway.db` and `mailpit.db`,
 Separate restic repo path in the same bucket (`b2:<bucket>:micro1`).
 
 Retention: core `--keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune`, workspaces `--keep-last 3 --prune`,
-then `restic check`. Scoped raw set is roughly 0.6G on a1 and 35M on
+then weekly `restic check` (see caps section). Scoped raw set is roughly 0.6G on a1 and 35M on
 micro-1, so the first compressed/deduped snapshot should be a few
 hundred MB — well inside B2's 10GB free tier.
 
