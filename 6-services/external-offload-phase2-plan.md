@@ -209,3 +209,16 @@ main + uplink + verify live. Rollback e25c0a3.
   uplink itsr04nx/firm-brand, Actions CI. ui.rohan.run.place/brand/ 200,
   25 cards, manifest/assets/raw 200. No Sentry (internal).
   Rollback revert 21cd285 + old build_brand.py.
+
+### Wave 0 run-ui package + Wave 2 incident-viewer template (2026-12-31, LIVE)
+- run-ui `@firm/run-ui` React+Vite+TS package (tokens/theme/components,
+  exact rui-* classes), served root css/js/index unchanged ui 200.
+  Commit 7e2c7bf Muse, uplink itsr04nx/run-ui, CI 52919637118 success.
+  Rollback revert 7e2c7bf.
+- incident-viewer React+Vite+TS template, Python API kept, verbatim
+  fragments/styles/legacy script, exactly same look (text 1,303 chars,
+  DOM ids pinned). app.py serves dist/ else static/ fallback.
+  Commit bcefdc6 Muse, uplink itsr04nx/incident-viewer, CI 52919627018
+  success. Deployed build on a1 + restart, health ok 57 incidents,
+  assets/API 200, public host Authelia 302 unchanged.
+  Rollback remove dist/ or revert bcefdc6 + restart service.
