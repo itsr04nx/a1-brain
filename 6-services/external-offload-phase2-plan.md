@@ -188,3 +188,18 @@ main + uplink + verify live. Rollback e25c0a3.
 - Caveat above resolved: GHCR image now built from fully synced
   production code. Deploy from GHCR remains a separate health-checked
   step; rollback previous SHA tag or local compose build.
+
+### Wave 1 firm-site + firm-brand Astro (2026-12-31, LIVE)
+- firm-site Astro 5 verbatim components, public/ assets, extracted text
+  identical 8,081 chars, commit 0222848 Muse (firm-change; firm-site and
+  firm-brand added to firm-change registry), uplink itsr04nx/firm-site,
+  Actions CI. systemd homelab-firm-site serves dist/ via server.py,
+  /health + /api/status unchanged, firm.rohan.run.place 200 verified.
+  Sentry pending dedicated firm-site project DSN (do not reuse firm-offer).
+  Rollback revert 0222848 + restart service.
+- firm-brand Astro 5 gallery, BrandCard + src/catalog.json (25 services),
+  build_brand.py regenerates catalog/manifest, scripts/publish.py to
+  run-ui/brand, extracted text identical 3,315 chars, commit 21cd285 Muse,
+  uplink itsr04nx/firm-brand, Actions CI. ui.rohan.run.place/brand/ 200,
+  25 cards, manifest/assets/raw 200. No Sentry (internal).
+  Rollback revert 21cd285 + old build_brand.py.
