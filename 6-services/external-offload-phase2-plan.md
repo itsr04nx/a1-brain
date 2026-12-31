@@ -149,3 +149,17 @@ main + uplink + verify live. Rollback e25c0a3.
   main.py/index.html, untracked adaptive_engine/ml_router at 940a9c6).
   Do not deploy GHCR image to micro-1 until production code is fully
   synced to GitHub and diff-checked.
+
+## Wave 1 offer-site Astro live (2026-12-31)
+- Cloudflare Pages firm-offer config: build `npm run build`, output
+  `dist`, NODE_VERSION=22. Merged astro-refactor 8d0d731 to main as
+  merge commit 6372077 (Muse, hooks disabled), uplinked to
+  itsr04nx/offer-site main.
+- GitHub Actions CI run 52916712499 success. Pages deployed:
+  https://offer.rohan.run.place 200 via Cloudflare, 84,881 bytes,
+  Astro chunk present, extracted text identical to e25c0a3
+  (10,796 chars), pricing/contact unchanged, zero em dashes.
+- Sentry browser SDK live in chunk, tracesSampleRate 0, no PII.
+  Test event accepted, id e7b0c46790bd408bad597ec56d54d0bc.
+- Rollback: revert merge 6372077 on main (restores e25c0a3
+  single-file site) and revert Pages build config if needed.
