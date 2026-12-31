@@ -262,7 +262,8 @@ vhost still 200 via --resolve to 127.0.0.1).
   OAuth; Rohan approved 2026-12-31), `its.r04nx@gmail.com`, **Hobbyist
   free plan, 20 checks**, no card, no SMS/calls. Alert integration:
   email to `its.r04nx@gmail.com`. Default "My First Check" deleted.
-- Six checks, tagged `firm`. Ping URLs are secrets: they exist only in
+- Eight checks, tagged `firm` (six original + firm-offsite-backup on
+  a1 and firm-offsite-backup-micro1 on micro-1, added 2026-12-31). Ping URLs are secrets: they exist only in
   the env files below and the dashboard — never in docs/chat/commits.
 
   | Check | Host | Period | Grace | Env var |
@@ -273,31 +274,34 @@ vhost still 200 via --resolve to 127.0.0.1).
   | firm-stale-sweep | a1 | 1 day | 6 h | `HC_FIRM_STALE_SWEEP` |
   | certbot | a1 | 1 day | 12 h | `HC_CERTBOT` |
   | ai-gateway-db-backup | micro-1 | 1 day | 6 h | `HC_AI_GATEWAY_DB_BACKUP` (micro-1 env) |
+  | firm-offsite-backup | a1 | 1 day | 12 h | `HC_FIRM_OFFSITE_BACKUP` |
+  | firm-offsite-backup-micro1 | micro-1 | 1 day | 12 h | `HC_FIRM_OFFSITE_BACKUP_MICRO1` (micro-1 env) |
 
   `paperclip-backup-rotate` runs hourly; its check period was tightened
   from 1 day to **1 hour period / 2 hours grace** on 2026-12-31 (status
   Up, last ping minutes before the edit), so a stall now alerts in
   ~1–3 h instead of ~1 day + grace.
 - Wiring: helper `/usr/local/bin/firm-hc-ping` on a1 and micro-1; ping
-  URLs in `/etc/firm-healthchecks.env` (**root:root 600**; 5 keys on a1,
-  1 on micro-1; pre-install template backed up as
+  URLs in `/etc/firm-healthchecks.env` (**root:root 600**; 6 keys on a1,
+  2 on micro-1; pre-install template backed up as
   `/root/firm-healthchecks.env.bak-20261231` on each host). Success-only
   systemd drop-ins `/etc/systemd/system/<unit>.service.d/healthchecks.conf`
   (`ExecStopPost` shell test `SERVICE_RESULT=success`, then
-  `firm-hc-ping <check> --success`) on all six real units; failure =
+  `firm-hc-ping <check> --success`) on all eight real units (offsite drop-ins additionally require
+  `EXIT_STATUS=0`, so exit-75 cap-deferred runs never ping); failure =
   missing ping = Healthchecks alert (no `/fail` ping, by design).
   `daemon-reload` done on both hosts; timers enabled, last
   `Result=success`. One test ping per check from its own host:
-  **HTTP 200 OK × 6**.
+  **HTTP 200 OK × 8**.
 - Caveats: the certbot check covers **a1 `certbot.timer` only** —
   micro-1 certbot runs unpinged (pinging the same URL from micro-1 would
-  mask an a1 failure; add a 7th check if wanted, 14 free checks remain).
+  mask an a1 failure; add another check if wanted, 12 free checks remain).
   `uptime-kuma-backup` is not wired (not in the created set).
 
 ### Rollback (remove dead-man switches)
 
 ```bash
-# on a1 (5 units) and micro-1 (ai-gateway-db-backup):
+# on a1 (6 units) and micro-1 (ai-gateway-db-backup, firm-offsite-backup):
 sudo rm /etc/systemd/system/<unit>.service.d/healthchecks.conf
 sudo systemctl daemon-reload
 sudo rm /etc/firm-healthchecks.env   # or restore the .bak-20261231 template
@@ -419,7 +423,7 @@ deleting the bucket is a separate, destructive decision for Rohan.
 | Resend | its.r04nx@gmail.com | Google OAuth | free, no card | domain rejected (free public domain), unused | usable only with an owned domain |
 | Brevo | its.r04nx@gmail.com | Google OAuth | free 300/day, no card | domain authenticated, sender verified, egress live, **key rotation open** | re-verify new domain + DKIM records |
 | UptimeRobot | its.r04nx@gmail.com | Google OAuth | free, no card | 4 monitors, 5 min, all Up | update monitor URLs |
-| Healthchecks.io | its.r04nx@gmail.com | Gmail magic link (exception) | Hobbyist free, 20 checks | 6 checks wired, pings HTTP 200 | nothing (domain-independent) |
+| Healthchecks.io | its.r04nx@gmail.com | Gmail magic link (exception) | Hobbyist free, 20 checks | 8 checks wired, pings HTTP 200 | nothing (domain-independent) |
 | Backblaze B2 | its.r04nx@gmail.com | Gmail email signup (exception) | free 10 GB, no card | bucket firm-restic-backups live, timers enabled, first snapshots f26306ae/c58a32c2 | nothing (domain-independent) |
 | GitHub `itsr04nx` | existing | existing | free | mirrors below | n/a |
 

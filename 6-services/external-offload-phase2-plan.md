@@ -361,4 +361,5 @@ CI lint/typecheck/test/build/secret scan. Deployed restart
 homelab-myai, health/auth/assets/MCP verified, public 302 Authelia.
 Rollback rm -rf dist + restart. Backup /root/backups/myai-wave4-20261231/.
 Healthchecks offsite drop-ins wired a1+micro-1 success-only, exit 75
-cap-deferred no ping; checks/env keys pending dashboard/API key.
+cap-deferred no ping; checks created, env keys installed root:root 600
+2026-12-31, test pings HTTP 200 both hosts.

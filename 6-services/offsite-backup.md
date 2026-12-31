@@ -45,11 +45,11 @@ Config backups: `/root/backups/firm-offsite-cap-fix-*/` on both hosts.
 Healthchecks: drop-ins installed
 (`firm-offsite-backup.service.d/healthchecks.conf`) pinging success
 only when `EXIT_STATUS=0`, so a cap-deferred run never pings success
-and a persistently capped backup dead-man alerts. Still TODO: create
-the Healthchecks checks (suggested period 1 day, grace 12 h) and add
-`HC_FIRM_OFFSITE_BACKUP` (a1) / `HC_FIRM_OFFSITE_BACKUP_MICRO1`
-(micro-1) to `/etc/firm-healthchecks.env`; until then the drop-in is a
-silent no-op.
+and a persistently capped backup dead-man alerts. Checks created and
+keys installed 2026-12-31: `HC_FIRM_OFFSITE_BACKUP` (a1) /
+`HC_FIRM_OFFSITE_BACKUP_MICRO1` (micro-1) in
+`/etc/firm-healthchecks.env` (root:root 600, via stdin; URLs never in
+docs/chat). Test ping from each host: HTTP 200.
 
 ## Installed (a1-agent and micro-1)
 
