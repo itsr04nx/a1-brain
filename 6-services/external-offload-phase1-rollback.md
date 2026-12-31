@@ -246,6 +246,35 @@ exposed Full-access credential. Rotation steps, in order:
   needed. If the domain is not renewed (§8), update monitor URLs to the
   new domain instead of deleting.
 
+### Public status page — status.rohan.run.place externalised (2026-12-31)
+
+Rohan approved moving the public status page external; internal
+Uptime Kuma stays running/private on the Firm (not stopped, local
+vhost still 200 via --resolve to 127.0.0.1).
+
+- UptimeRobot public status: https://stats.uptimerobot.com/mpDHQ4OGRF
+  (custom domain is a paid UptimeRobot feature, so a redirect
+  workaround is used instead — no card).
+- Cloudflare Pages project firm-status (https://firm-status.pages.dev)
+  serves a redirect page (meta refresh + JS) to the stats URL.
+  Custom domain status.rohan.run.place added in Pages.
+- DNS cutover via DNSExit API from a1 as muse (key /etc/dnsexit/api.key,
+  TTL in minutes): before status A 130.210.25.74 TTL 28800 on
+  ns10-13.dnsexit.com; TTL lowered to 5, A deleted (content field
+  required), CNAME status -> firm-status.pages.dev TTL 5 (=300s).
+- Verified: CNAME TTL 300 on ns10-13 and public 1.1.1.1/8.8.8.8
+  (caches holding the old 8h TTL may lag). https://status.rohan.run.place/
+  200, server: cloudflare, cf-ray BOM, redirect page to the stats
+  URL, cert CN/SAN status.rohan.run.place, Let's Encrypt YE2,
+  valid 2026-12-31 to 2027-03-31, ssl_verify=0.
+- Untouched: offer 200, auth 200, paperclip 302 to auth,
+  MX 10 mail.rohan.run.place, auth A 130.210.25.74.
+- Rollback: DNSExit API delete CNAME status (content
+  firm-status.pages.dev), restore A status 130.210.25.74 TTL 5;
+  verify dig @ns10.dnsexit.com + curl 200 from nginx/Kuma vhost.
+  Optionally remove the custom domain / Pages project firm-status
+  and the UptimeRobot public status page.
+
 ## 6. Healthchecks.io — cron dead-man switches (DONE 2026-12-31)
 
 - Account: **Gmail magic-link exception** (Healthchecks offers no Google
@@ -459,7 +488,7 @@ deleting the bucket is a separate, destructive decision for Rohan.
    TTL 300, verify nginx 200 (§2).
 3. Healthchecks: remove 6 drop-ins + env files, daemon-reload, delete
    checks in dashboard (§6).
-4. UptimeRobot: delete monitors/account in dashboard (§5).
+4. UptimeRobot: restore status A 130.210.25.74 (delete status CNAME), delete monitors/account in dashboard (§5).
 5. B2/restic: `systemctl disable --now firm-offsite-backup.timer` on
    both hosts; revoke B2 app key if created (§7).
 6. Cloudflare/Resend/Brevo accounts: delete in dashboards if desired;
