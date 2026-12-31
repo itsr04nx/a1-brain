@@ -13,6 +13,7 @@ troubleshooting page. The flat [services-map.md](services-map.md) remains as the
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Uptime Kuma, Netdata, alert routing, severity |
 | OpenCode Host & Mobile App | [opencode/README.md](opencode/README.md) | `opencode.service` on `a1`, `opencode-mobile.rohan.run.place`, password auth, Kuma monitor #44 |
 | External offload Phase 1 | [external-offload-phase1-rollback.md](external-offload-phase1-rollback.md) | Cloudflare Pages, Brevo, UptimeRobot, Healthchecks, B2/restic state + rollback runbook (2026-12-31) |
+| External offload Phase 2 | [external-offload-phase2-plan.md](external-offload-phase2-plan.md) | Failover maintenance page, Actions/GHCR, Upstash audit/design (2026-12-31) |
 | OCI CLI & Tenancy Control | [oci/README.md](oci/README.md) | Native `oci` CLI on `a1`, Always Free limits, security posture, and operational guardrails |
 
 Cross-cutting knowledge lives in
