@@ -7,9 +7,13 @@ backups: a1 snapshot `f26306ae`, micro-1 snapshot `c58a32c2`, both
 `restic check` clean, total stored approx 230 MiB of 10 GB free.
 Restore test from B2 passed (sha256 match + sqlite integrity ok).
 Timers enabled both hosts, daily 04:15 UTC + jitter.
-ACTION: Rohan must copy RESTIC_PASSWORD offline from
-/root/firm-offsite-backup.env on a1; without it backups are
-unrecoverable. See external-offload-phase1-rollback.md section 7.
+RESTIC_PASSWORD emailed to rohan@rohan.run.place 2026-12-31;
+Rohan to move to password manager and delete email. Include-all
+enabled same day: INCLUDE_WORKSPACES=1 both hosts, a1 snapshot
+9facc654 incl. 7 workspace tarballs (2.463 GiB restore, check
+clean), micro-1 ef664e26, bucket ~2.23 GiB of 10 GB free. Split
+retention: core 7d/4w/3m, workspaces keep-last 3. B2 403 daily
+caps hit after repeated check/stats; verify next run after reset. See external-offload-phase1-rollback.md section 7.
 
 ## Installed (a1-agent and micro-1)
 
@@ -32,14 +36,15 @@ default.conf/snippets/ssl/portal/avatars; Portainer data; `~/Memory`;
 `/var/lib/firm-config-history`; `/etc/systemd/system`.
 Excluded: caches, `*.bak*`, run-logs, mail-logs, Redis session dump,
 live Paperclip embedded-Postgres dir, WAL/SHM sidecars.
-User-workspace tarballs (3.8G, churn-heavy) are excluded by default;
-set `INCLUDE_WORKSPACES=1` in the env file to add the `*_latest` set.
+User-workspace tarballs included (INCLUDE_WORKSPACES=1, Rohan
+2026-12-31); script resolves *_latest symlinks to real files and
+backs them up as separate firm-workspaces snapshot, keep-last 3.
 
 micro1 profile: `sqlite3 .backup` of `gateway.db` and `mailpit.db`,
 `rf_router.json`, gateway compose file, `/etc/systemd/system`.
 Separate restic repo path in the same bucket (`b2:<bucket>:micro1`).
 
-Retention: `--keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune`,
+Retention: core `--keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune`, workspaces `--keep-last 3 --prune`,
 then `restic check`. Scoped raw set is roughly 0.6G on a1 and 35M on
 micro-1, so the first compressed/deduped snapshot should be a few
 hundred MB — well inside B2's 10GB free tier.

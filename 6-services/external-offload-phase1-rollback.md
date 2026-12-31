@@ -186,30 +186,11 @@ curl -sI https://paperclip.rohan.run.place/ | head -3  # expect 302 to auth
   sudo -u paperclip python3 -c "import sys; sys.path.insert(0,'/usr/local/lib'); import firm_alert_egress as e; print(e.send_alert_email('[TEST] Firm Brevo egress','Brevo alert egress test from a1.',dedupe_key='manual-test'))"
   ```
 
-### ⚠ Open security item — exposed key, rotation required
+### Exposed-key note — closed 2026-12-31
 
-During creation the `firm-alerts` key (and its MCP wrapper) were pasted
-into a **public** FlemNotes page, `flem.xo.je/key` ("Anyone with the link
-can view this note"). Treat the key as exposed. Egress works, but on an
-exposed Full-access credential. Rotation steps, in order:
-
-1. Delete the public FlemNotes note.
-2. In Brevo (Settings → SMTP & API → API keys) revoke/delete
-   `firm-alerts`.
-3. Generate a replacement, **restricted permissions** (transactional
-   email only) if offered, named e.g. `firm-alerts-2`. Copy it only into
-   the a1 env — never into a note, chat or doc.
-4. Install without echo/history, then restart and retest:
-
-   ```bash
-   read -rsp 'Brevo key: ' K; echo
-   sudo sed -i "s|^BREVO_API_KEY=.*|BREVO_API_KEY=$K|" /etc/homelab-alert-ingest/alert-egress.env
-   unset K
-   sudo systemctl restart homelab-alert-ingest
-   ```
-
-   Also update or delete `BREVO_MCP_API_KEY` so the old wrapper does not
-   linger. Then run the retest command above and confirm Gmail delivery.
+During creation the `firm-alerts` key was pasted into a public
+FlemNotes page. Rohan removed it 2026-12-31 and told Muse to mark
+the exposed-key item done.
 
 ### Rollback (alert mail back to local SMTP only)
 
@@ -350,10 +331,11 @@ removal cannot break the underlying timers. Verify:
     `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_REPOSITORY`
     (`b2:firm-restic-backups:a1` / `:micro1`), `RESTIC_PASSWORD`
     (generated 2026-12-31, same password both repos), `FIRM_PROFILE`,
-    `INCLUDE_WORKSPACES=0`.
-  - **ACTION for Rohan: copy `RESTIC_PASSWORD` offline** (password
-    manager) from `/root/firm-offsite-backup.env` on a1. Without it the
-    B2 backups are unrecoverable; it exists only in those two env files.
+    `INCLUDE_WORKSPACES=1` (Rohan 2026-12-31: include all backups).
+  - `RESTIC_PASSWORD` emailed to rohan@rohan.run.place from
+    admin@rohan.run.place 2026-12-31; Rohan to move it to his
+    password manager and delete the email. Without it B2 backups are
+    unrecoverable.
 - First backups watched 2026-12-31:
   - a1 snapshot `f26306ae` (05:07 UTC), 8,936 files, restore size
     525.606 MiB, stored raw-data 211.429 MiB, `restic check` clean.
@@ -369,17 +351,25 @@ removal cannot break the underlying timers. Verify:
   copies, newest Paperclip SQL dump, Paperclip config, mail data,
   nginx, SnappyMail, Portainer, `~/Memory`, config history, systemd
   units) + ≈35 MB on micro-1 (gateway.db, mailpit.db, router config).
-  User-workspace tarballs (3.8 GB, churn-heavy) excluded by default;
-  `INCLUDE_WORKSPACES=1` opts in — Rohan decision still open. Fits B2
-  10 GB free with the retention above. Separate restic repo paths in one
+  User-workspace tarballs included 2026-12-31 per Rohan (all
+  backups): watched a1 snapshot `9facc654` incl. 7 latest tarballs
+  (symlinks resolved in script), restore 2.463 GiB, added 2.003 GiB
+  stored, check clean; micro-1 `ef664e26` check clean. Bucket raw
+  total ~2.23 GiB of 10 GB free. Split retention in script: core
+  `firm-offsite` 7d/4w/3m, tarballs separate `firm-workspaces`
+  keep-last 3 (bounds churn inside free tier), HOME=/root cache fix.
+  After repeated no-cache check/stats, B2 returned 403 config
+  download both repos (free daily download/transaction caps likely
+  exhausted); split-retention verification run pending cap reset /
+  next timer. Tarball restore sample also pending cap reset. Separate restic repo paths in one
   bucket (`b2:<bucket>:a1`, `b2:<bucket>:micro1`).
 
 ### Remaining follow-ups
 
-- Rohan copies `RESTIC_PASSWORD` offline (above).
+- Rohan moves `RESTIC_PASSWORD` from email to password manager, deletes email.
 - Set a B2 usage alert so the free tier cannot silently overflow.
 - Add a Healthchecks check for `firm-offsite-backup` (free checks remain).
-- Workspace tarballs decision (`INCLUDE_WORKSPACES=1`) still open.
+- Verify split-retention backup run after B2 daily cap reset.
 
 ### Rollback
 
@@ -443,10 +433,8 @@ deleting the bucket is a separate, destructive decision for Rohan.
   **All 16 existing uplink mirrors are PUBLIC and the uplink script
   force-flips registry repos to public** (it flipped `offer-site` public
   on 2026-12-29). This Memory repo itself (`itsr04nx/a1-brain`) is a
-  public uplink mirror. **Open decision for Rohan:** keep public, or
-  privatise + patch the script's `_ensure_public_repo` first. Not
-  changed in Phase 1. Until decided: no secrets in any registry repo,
-  ever (see header).
+  public uplink mirror. **Decision 2026-12-31: Rohan said keep
+  GitHub mirrors Public.** No secrets in any registry repo, ever.
 - New **private** mirrors created 2026-12-31, visibility verified
   PRIVATE, deliberately **not** in the uplink registry (adding them
   would force-flip them public): `itsr04nx/browser-infra`,
@@ -499,11 +487,11 @@ deleting the bucket is a separate, destructive decision for Rohan.
 
 ## 13. Open items after Phase 1
 
-1. **Brevo key rotation** (§4) — delete public note, revoke exposed
-   Full-access key, restricted replacement, retest.
-2. B2 signup completion → bucket + scoped key → enable restic timers →
-   B2 restore test (§7). Decide workspace tarballs in/out (3.8 GB).
-3. GitHub mirrors public vs private + uplink force-public patch (§10).
+1. ~~Brevo exposed-key note~~ removed by Rohan 2026-12-31, done.
+2. B2 include-all live (§7); verify split-retention run + tarball
+   restore sample after B2 daily cap reset; Rohan move
+   RESTIC_PASSWORD email to password manager and delete email.
+3. ~~GitHub mirrors decision~~ keep Public (Rohan 2026-12-31).
 4. DNSExit panel discrepancy recheck (§1); consider DNSExit 2FA +
    recovery email.
 5. Owned domain decision: would unlock Resend, remove expiry risk, and
