@@ -54,3 +54,44 @@ paperclip/myapps/firm A 130.210.25.74 TTL 28800, offer/status CNAME Pages TTL 30
 5. Public-repo lint CI
 6. micro-1 watcher automation after game day
 7. QStash/Redis deferred; Sentry signup separate approval
+
+## Web apps framework + CI (2026-12-31)
+ framework refactor + GitHub Actions CI for ALL custom internal web apps (2026-12-31, Rohan clarified)
+
+Inventory (read-only metadata as muse, a1; micro-1 only ai-gateway container + Mailpit upstream, micro-2 no custom web apps, Koel upstream):
+No app has package.json, framework, tests, or .github/workflows today. All custom UIs are Python stdlib/FastAPI-ish backends serving hand-written single-file HTML/JS, or pure static single files. Deploy = systemd service running python from Workspace (internal apps), Docker compose (browser-gateway, ai-gateway, paperclip upstream), Cloudflare Pages (offer), nginx static (run-ui/firm-brand/portal). Git hooks present in most repos (pre/post-commit) = processing risk flag, list metadata only until Rohan approves per repo.
+
+| App | Repo/host | Stack today | Structure | Public/internal | Criticality | Migration effort |
+|---|---|---|---|---|---|---|
+| offer-site | offer-site a1, Pages | static HTML | 1 file 87KB | public | high (revenue) | S: Astro |
+| firm-site | firm-site a1 systemd | static + server.py | index 49KB + app/engraving JS | public firm. | medium | S: Astro |
+| firm-brand | firm-brand/run-ui brand | static + build_brand.py | index 47KB | public/internal | low | S: Astro or keep generated |
+| run-ui | run-ui a1 nginx | CSS/JS design system | index 32KB + run-ui.js/css | internal shell | high (all apps) | M: Vite library + tokens, keep CSS API |
+| authelia portal (myapps) | authelia-nginx portal.js 99KB | vanilla JS | single JS + error pages | internal SSO | critical | M: Vite+TS, careful auth |
+| myai | myai a1 systemd | Python app.py 354KB + index 301KB | monoliths | internal | high | L: split API, React+Vite or SvelteKit |
+| repo-explorer | repo-explorer a1 systemd | Python package views_* + sg_chat.js 46KB | structured backend, vanilla FE | internal | medium | M: Vite FE, keep Python API |
+| db-explorer | db-explorer a1 systemd | app.py 95KB + index 95KB | monolith pair | internal, sensitive | high | M-L: Vite FE, API hardening |
+| incident-viewer | incident-viewer a1 | app.py 35KB + index 62KB | monolith pair | internal | medium | M: Vite FE template |
+| jobs | jobs a1 systemd | homelab_jobs.py 57KB inline UI | single file | internal control | high | M: extract API + Vite FE |
+| browser-gateway UI | browser/gateway Docker | Python gateway + portal.html 42KB, gotos 31KB | templates | internal workspaces | critical | M: Vite FE, keep gateway API |
+| ai-gateway UI | ai-gateway micro-1 Docker | FastAPI main.py 58KB + index 107KB | monolith pair | internal | high | M: Vite FE, Actions GHCR |
+| agent-driver | browser/agent-driver | Python CLIs, no web UI | scripts | internal automation | medium | CI lint/test only, no framework |
+| Paperclip | paperclip compose upstream ghcr image + server.mjs | upstream + local config | not custom app | internal | critical | no refactor; pin image, config CI |
+| graphify/onboarding/sessions/health/alert-ingest/mail-bridge | /usr/local/bin + systemd, no Workspace repo found | Python daemons/APIs | unknown, flag | internal | medium-high | first: repo-ify + CI, UI only if exists |
+
+Standard stack (zero-dollar):
+- Static/marketing/docs: Astro + TypeScript, Cloudflare Pages, Actions build/test.
+- Internal interactive apps: React + Vite + TypeScript SPA (largest hiring/agent familiarity, static assets served by existing Python/nginx, no SSR server cost) OR SvelteKit static adapter where bundle size matters; pick ONE: React+Vite default to avoid two ecosystems. Next.js rejected: SSR hosting cost/complexity, no SEO need internal, Vercel commercial limits.
+- Backend: keep Python APIs initially, extract app.py monoliths into package + tests (pytest), OpenAPI contract; do not rewrite backend and frontend same wave.
+- Shared: run-ui becomes design-system package (tokens + React components), consumed via git/workspace, versioned.
+- CI template (every repo): Actions on push/PR: lint (eslint/ruff), typecheck (tsc/mypy where adopted), unit tests (vitest/pytest), build, bundle-size check, secret scan; public repos unlimited minutes, private browser-infra/paperclip/authelia-nginx within included minutes. Pin actions by SHA, GITHUB_TOKEN least privilege.
+- Deploy: static -> Pages (public) or nginx static dir (internal) from CI artifact; containers -> GHCR tagged commit SHA, host pull + health check + rollback tag; systemd Python -> release tarball/venv from CI artifact, pull-based only, no inbound deploy creds in Actions.
+- Sentry per app project after framework (source maps from CI), scrub PII.
+
+Migration waves:
+Wave 0 foundation: CI template repo, run-ui tokens/package, lint/test-only CI on all repos (no UI change), repo-ify daemons.
+Wave 1 public static: offer-site Astro + Sentry, firm-site Astro, firm-brand. Low risk, Pages.
+Wave 2 internal template: incident-viewer (smallest) React+Vite proof, then jobs, db-explorer, repo-explorer using template.
+Wave 3 critical: authelia portal, browser-gateway UI, ai-gateway UI + GHCR Actions.
+Wave 4 monolith: myai split API/FE last, largest.
+Each wave: preserve design/content/API, visual regression screenshots, rollback previous artifact/tag, document Memory.
