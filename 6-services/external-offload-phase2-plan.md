@@ -310,3 +310,44 @@ main + uplink + verify live. Rollback e25c0a3.
 - Rollback: remove `app/dist/` on micro-1 + restart (legacy dashboard),
   or restore previous tree/GHCR fa14930 tag. Docs: ai-gateway
   `docs/react-ui.md`.
+
+
+### Wave 3 browser-gateway UI React+Vite+TS (2026-12-31, LIVE)
+- Portal/gotos/status/offboarding refactored to React 19+Vite 6+TS:
+  verbatim body fragments/CSS/inline scripts from templates/*.html
+  (src/pages/<page>.fragment.html/.css/.legacy.ts), display:contents
+  wrappers preserve body layout (status flex), flushSync render +
+  immediate legacy init matches end-of-body timing (offboarding
+  DOMContentLoaded), inline onclick handlers via window assignments
+  (incl. offboarding page=1 sync). Content tests pin extracted text
+  (portal 1755/gotos 512/status 630/offboarding 1002 chars), DOM ids,
+  titles, __USER__ placeholders. Exactly same look/content.
+- Single-file dist/<page>.html (JS/CSS inlined, ~243-259KB, gzip
+  ~76KB): nginx exposes only explicit gateway locations per host, so
+  /assets/* would not reach gateway on internal/auth hosts. No nginx,
+  auth/SSO/websocket/Selkies change. gateway.config.ui_html() prefers
+  dist read per request, legacy template fallback; removing dist/ is
+  instant rollback, no restart.
+- Commit 66d0715 Muse via firm-change (hooks disabled), uplink
+  itsr04nx/browser-gateway main. CI run 52922614108 success
+  (lint/typecheck/test/build/secret scan + Python compile/unit).
+  Multi-stage Dockerfile (node:22-alpine UI build). browser-infra
+  commit 5cf8026 triggered GHCR run 52922900897 success, multi-arch
+  image ghcr.io/itsr04nx/browser-gateway:66d0715556356c2728e28b6ac8a18504621ac289
+  digest sha256:fefd346d..., unauthenticated arm64 pull on a1 verified.
+- Deploy: backup /root/backups/browser-gateway-wave3-20261231T071540Z
+  (compose/templates/routes/Dockerfile/image id). Extracted /app/dist
+  from GHCR image into bind-mounted gateway dir (compose bind mount
+  shadows image; checkout and image both 66d0715, no drift), restarted
+  only browser-gateway, healthy, health ok sessions=1. Smoke:
+  internal/portal 200 React root title unchanged __USER__ replaced,
+  gotos/goto 200, status (in-container) 200, offboarding unauth 401,
+  myapps 302 /owner/connect, browser 301 myapps, auth 200, ff-rohan
+  untouched Up 26h. No-selkies verified live: ensure_session(muse,
+  no-selkies-workspace) PermissionError; deny in config/sessions/
+  forward-auth untouched and test-asserted.
+- Rollback: remove dist/ (instant legacy templates), or pull/run
+  GHCR b146fc6088b6a9d9f4a0aad872fe156c8c549037, or restore local
+  build/compose from backup. Next: extract fragments to JSX per view
+  behind content tests; consider dropping bind mount for pure GHCR
+  deploy as separate health-checked change.
