@@ -1,6 +1,6 @@
 # External offload Phase 1 — state and rollback runbook
 
-> **Owner:** Muse (service account) · **Date:** 2026-12-31 · **Status:** Phase 1 live, B2 signup in progress, one open security rotation (Brevo key, §4)
+> **Owner:** Muse (service account) · **Date:** 2026-12-31 · **Status:** Phase 1 live incl. B2/restic backups, one open security rotation (Brevo key, §4)
 >
 > Purpose: one place that records every external free service the Firm now
 > depends on, exactly what was changed, how to verify it, and how to roll
@@ -27,7 +27,7 @@
   for domain-expiry lockout (§8). Exceptions, each approved by Rohan and
   logged in the register (§9): Healthchecks.io (no Google OAuth offered,
   Gmail magic link) and Backblaze B2 (no Google OAuth offered, Gmail email
-  signup in progress).
+  signup).
 - DNS: CNAME delegation per service at DNSExit, **no nameserver move**
   (only the `rohan` subdomain of `run.place` is controlled, so a full
   Cloudflare zone move is not possible anyway).
@@ -299,28 +299,43 @@ removal cannot break the underlying timers. Verify:
 `systemctl list-timers` shows the jobs still scheduled and
 `systemctl show <unit> -p ExecStopPost` no longer lists the ping.
 
-## 7. Backblaze B2 + restic offsite backups (PREPARED, signup in progress)
+## 7. Backblaze B2 + restic offsite backups (DONE 2026-12-31)
 
 - Why B2: Cloudflare R2 requires a payment method on file; Rohan's bound
   is no card, so B2 free 10 GB is the offsite target.
-- Account: **Gmail email-signup exception in progress** (Backblaze
-  offers no Google OAuth; Rohan approved `its.r04nx@gmail.com` signup
-  2026-12-31; signup page states "No credit card required"). Stop if a
-  card is ever demanded. Password via secure entry/takeover only.
-  Bucket and application key **not yet created** at time of writing.
-- Prepared on a1 and micro-1 (see also
+- Account: Gmail email-signup exception (Backblaze offers no Google
+  OAuth; Rohan approved `its.r04nx@gmail.com` signup 2026-12-31; no card).
+  Bucket `firm-restic-backups`, **private, SSE-B2**, endpoint
+  `s3.us-east-005.backblazeb2.com`, bucket-scoped application key
+  installed only in the root-only env files below (never in docs/chat).
+- Installed on a1 and micro-1 (see also
   [offsite-backup.md](offsite-backup.md)):
   - `restic` (a1 0.16.4, micro-1 0.18.1) + `sqlite3`.
   - `/usr/local/bin/firm-offsite-backup.sh` (staging + backup + retention
     `--keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune`, then
     `restic check`).
   - `/etc/systemd/system/firm-offsite-backup.{service,timer}`, daily
-    04:15 UTC + jitter, **timer disabled** until credentials exist.
-  - `/root/firm-offsite-backup.env` (root-only 600) placeholder template;
-    the script refuses to run while any value starts with `CHANGE_ME`
-    (verified). Variables: `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`,
-    `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `FIRM_PROFILE`,
-    `INCLUDE_WORKSPACES`.
+    04:15 UTC + up to 10 min jitter, **timer enabled** on both hosts
+    2026-12-31 (next runs 2027-01-01 ~04:19-04:25 UTC).
+  - `/root/firm-offsite-backup.env` (root:root 600) on both hosts with
+    `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_REPOSITORY`
+    (`b2:firm-restic-backups:a1` / `:micro1`), `RESTIC_PASSWORD`
+    (generated 2026-12-31, same password both repos), `FIRM_PROFILE`,
+    `INCLUDE_WORKSPACES=0`.
+  - **ACTION for Rohan: copy `RESTIC_PASSWORD` offline** (password
+    manager) from `/root/firm-offsite-backup.env` on a1. Without it the
+    B2 backups are unrecoverable; it exists only in those two env files.
+- First backups watched 2026-12-31:
+  - a1 snapshot `f26306ae` (05:07 UTC), 8,936 files, restore size
+    525.606 MiB, stored raw-data 211.429 MiB, `restic check` clean.
+  - micro-1 snapshot `c58a32c2` (05:09 UTC), 183 files, restore size
+    34.525 MiB, stored raw-data 18.157 MiB, `restic check` clean.
+  - Total stored ≈230 MiB of B2 free 10 GB.
+- Restore test **from B2** passed 2026-12-31 (a1): restored
+  `lldap-users.db` staging copy + this runbook from snapshot
+  `f26306ae`; both sha256 hashes matched the live files and the
+  restored DB passed sqlite `PRAGMA integrity_check` (ok). Scratch
+  restore deleted.
 - Scope: scoped set ≈0.6 GB on a1 (LLDAP/Authelia/Kuma sqlite `.backup`
   copies, newest Paperclip SQL dump, Paperclip config, mail data,
   nginx, SnappyMail, Portainer, `~/Memory`, config history, systemd
@@ -329,26 +344,13 @@ removal cannot break the underlying timers. Verify:
   `INCLUDE_WORKSPACES=1` opts in — Rohan decision still open. Fits B2
   10 GB free with the retention above. Separate restic repo paths in one
   bucket (`b2:<bucket>:a1`, `b2:<bucket>:micro1`).
-- Local encrypted restore test passed 2026-12-31 (throwaway repo: 5
-  files, sha256 match, sqlite `PRAGMA integrity_check` ok, scratch
-  deleted). A restore test **from B2** is still required after enable.
 
-### To enable (after B2 signup completes)
+### Remaining follow-ups
 
-1. Create a **private** B2 bucket (e.g. `firm-offsite-backup`) and an
-   application key **scoped to that bucket** (read/write).
-2. Fill `/root/firm-offsite-backup.env` on both hosts:
-   `B2_ACCOUNT_ID` = keyID, `B2_ACCOUNT_KEY` = applicationKey,
-   `RESTIC_REPOSITORY=b2:<bucket>:a1` (micro-1 `...:micro1`),
-   `RESTIC_PASSWORD` = long random password, **stored offline too** —
-   without it the backups are unrecoverable.
-3. Watched first run: `sudo systemctl start firm-offsite-backup` +
-   `journalctl -u firm-offsite-backup -f` (script initialises the
-   encrypted repo on first run).
-4. `sudo systemctl enable --now firm-offsite-backup.timer` on both hosts.
-5. Restore-test from B2 into a scratch dir; set a B2 usage alert so the
-   free tier cannot silently overflow; add a Healthchecks check for
-   `firm-offsite-backup` (free checks remain).
+- Rohan copies `RESTIC_PASSWORD` offline (above).
+- Set a B2 usage alert so the free tier cannot silently overflow.
+- Add a Healthchecks check for `firm-offsite-backup` (free checks remain).
+- Workspace tarballs decision (`INCLUDE_WORKSPACES=1`) still open.
 
 ### Rollback
 
@@ -399,7 +401,7 @@ deleting the bucket is a separate, destructive decision for Rohan.
 | Brevo | its.r04nx@gmail.com | Google OAuth | free 300/day, no card | domain authenticated, sender verified, egress live, **key rotation open** | re-verify new domain + DKIM records |
 | UptimeRobot | its.r04nx@gmail.com | Google OAuth | free, no card | 4 monitors, 5 min, all Up | update monitor URLs |
 | Healthchecks.io | its.r04nx@gmail.com | Gmail magic link (exception) | Hobbyist free, 20 checks | 6 checks wired, pings HTTP 200 | nothing (domain-independent) |
-| Backblaze B2 | its.r04nx@gmail.com | Gmail email signup (exception, in progress) | free 10 GB, no card | restic prepared, timer disabled | nothing (domain-independent) |
+| Backblaze B2 | its.r04nx@gmail.com | Gmail email signup (exception) | free 10 GB, no card | bucket firm-restic-backups live, timers enabled, first snapshots f26306ae/c58a32c2 | nothing (domain-independent) |
 | GitHub `itsr04nx` | existing | existing | free | mirrors below | n/a |
 
 ## 10. GitHub mirrors and the uplink (decision open)

@@ -1,7 +1,15 @@
-# Firm offsite backup (restic to Backblaze B2) — prepared, not yet enabled
+# Firm offsite backup (restic to Backblaze B2) — LIVE 2026-12-31
 
-Prepared 2026-12-31 by Muse (Phase 1 item 6). Hosts are ready; only B2
-credentials are missing. No account was created and the timer is disabled.
+Prepared and enabled 2026-12-31 by Muse (Phase 1 item 6). B2 bucket
+`firm-restic-backups` (private, SSE-B2, s3.us-east-005), bucket-scoped
+key + generated restic password in root-only env files only. First
+backups: a1 snapshot `f26306ae`, micro-1 snapshot `c58a32c2`, both
+`restic check` clean, total stored approx 230 MiB of 10 GB free.
+Restore test from B2 passed (sha256 match + sqlite integrity ok).
+Timers enabled both hosts, daily 04:15 UTC + jitter.
+ACTION: Rohan must copy RESTIC_PASSWORD offline from
+/root/firm-offsite-backup.env on a1; without it backups are
+unrecoverable. See external-offload-phase1-rollback.md section 7.
 
 ## Installed (a1-agent and micro-1)
 
@@ -9,8 +17,8 @@ credentials are missing. No account was created and the timer is disabled.
 - `/usr/local/bin/firm-offsite-backup.sh` — staging + backup + retention.
 - `/etc/systemd/system/firm-offsite-backup.{service,timer}` — daily
   04:15 UTC (+ up to 10 min jitter), after the on-host backup jobs.
-  Timer is **disabled** until credentials exist.
-- `/root/firm-offsite-backup.env` (root-only, 600) — placeholder template.
+  Timer **enabled** 2026-12-31 on both hosts.
+- `/root/firm-offsite-backup.env` (root-only, 600) — live credentials (root:root 600).
   The script refuses to run while any value still starts with `CHANGE_ME`.
 
 ## Scope
@@ -44,19 +52,8 @@ and Authelia DBs plus Memory README/incidents and nginx default.conf
 restored to a temp dir, all 5 sha256 hashes matched, both restored DBs
 passed `PRAGMA integrity_check`. Scratch repo and restore deleted.
 
-## To enable (after B2 signup)
+## Rollback
 
-1. Create a private B2 bucket (e.g. `firm-offsite-backup`) and an
-   application key scoped to that bucket (read/write).
-2. On a1 and micro-1, fill `/root/firm-offsite-backup.env`:
-   `B2_ACCOUNT_ID` = keyID, `B2_ACCOUNT_KEY` = applicationKey,
-   `RESTIC_REPOSITORY=b2:<bucket>:a1` (micro-1: `...:micro1`),
-   `RESTIC_PASSWORD` = a long random password. Store the restic
-   password offline as well; without it the backups are unrecoverable.
-3. First run manually and watch it: `systemctl start firm-offsite-backup`
-   then `journalctl -u firm-offsite-backup -f`. The script initialises
-   the encrypted repo on first run.
-4. Enable the schedule: `systemctl enable --now firm-offsite-backup.timer`
-   on both hosts.
-5. Restore-test from B2 into a scratch dir once, and set a B2
-   usage/cost alert so the free tier cannot silently overflow.
+`sudo systemctl disable --now firm-offsite-backup.timer` on both hosts
+returns to on-host backups only; B2 repo stays intact for restore.
+Deleting the bucket / revoking the key is a separate decision.
