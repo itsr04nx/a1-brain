@@ -195,7 +195,13 @@ main + uplink + verify live. Rollback e25c0a3.
   firm-brand added to firm-change registry), uplink itsr04nx/firm-site,
   Actions CI. systemd homelab-firm-site serves dist/ via server.py,
   /health + /api/status unchanged, firm.rohan.run.place 200 verified.
-  Sentry pending dedicated firm-site project DSN (do not reuse firm-offer).
+  Sentry dedicated firm-site browser project installed in Layout
+  (@sentry/browser 11.30.0, tracesSampleRate 0, no PII, production),
+  commit 44493ce Muse via firm-change, uplinked, Actions CI, exactly
+  same look (extracted text identical 8,081 chars), live
+  https://firm.rohan.run.place 200, health ok, test event accepted
+  090e30c4e2cf458ea680303b55ffa1e8. Rollback revert 44493ce, rebuild,
+  restart homelab-firm-site.service.
   Rollback revert 0222848 + restart service.
 - firm-brand Astro 5 gallery, BrandCard + src/catalog.json (25 services),
   build_brand.py regenerates catalog/manifest, scripts/publish.py to
