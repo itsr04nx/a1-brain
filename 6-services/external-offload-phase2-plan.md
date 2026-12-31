@@ -280,3 +280,33 @@ main + uplink + verify live. Rollback e25c0a3.
   bust) or restore backups, then restart/reload authelia-nginx.
 - Next Wave 3: browser-gateway UI, ai-gateway UI + GHCR; extract
   portal views to JSX one at a time behind content tests.
+
+### Wave 3 ai-gateway React+Vite+TS (2026-12-31, LIVE)
+- ai-gateway UI refactored to React 19+Vite+TS in `frontend/`: verbatim
+  fragments/styles/legacy script from `app/static/index.html` (incl.
+  Adaptive Engine tab), display:contents wrappers preserve sticky
+  navbar/sidebar, content tests pin extracted text (2,938 chars)/DOM
+  ids/API wiring. Exactly same look/content; API/auth unchanged
+  (Bearer/Remote-User, no websocket), tools passthrough/web search and
+  firm-docs MCP untouched.
+- FastAPI serves `app/dist` when present + `/assets/*` immutable
+  traversal-guarded; legacy index is fallback. Multi-stage Dockerfile
+  (node:22-alpine UI build), CI `.github/workflows/ci.yml`
+  lint/typecheck/test/build/secret-scan, GHCR build triggers on
+  `frontend/**`. Commit bd586ad Muse via firm-change (a1 FF to fa14930
+  first, histories unified), mirror FF, uplink itsr04nx/ai-gateway
+  fa14930..bd586ad. CI run 52922722649 success, GHCR run 52922722715
+  success, image ghcr.io/itsr04nx/ai-gateway:bd586ad... digest
+  sha256:091f31a8..., unauthenticated pull on micro-1 verified, image
+  dist asset hashes identical to local build.
+- Deploy micro-1: git FF fa14930..bd586ad (hooks disabled), built
+  `app/dist/` placed in bind mount (compose `./app:/app` shadows image
+  dist; dist gitignored, never copy node_modules to micro-1, mirror
+  syncs live tree), container restarted on previous local image,
+  health 200 in 7s (62/62 models), root/assets/models auth (401
+  no-auth, 200 Remote-User)/adaptive/ml/overview 200, traversal 404,
+  Paperclip health 200, myai active, ai.rohan.run.place 302 Authelia.
+  Backups pre-change both hosts under ~/backups/ai-gateway-pre-react-*.
+- Rollback: remove `app/dist/` on micro-1 + restart (legacy dashboard),
+  or restore previous tree/GHCR fa14930 tag. Docs: ai-gateway
+  `docs/react-ui.md`.
