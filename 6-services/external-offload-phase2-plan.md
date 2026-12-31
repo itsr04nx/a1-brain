@@ -351,3 +351,14 @@ main + uplink + verify live. Rollback e25c0a3.
   build/compose from backup. Next: extract fragments to JSX per view
   behind content tests; consider dropping bind mount for pure GHCR
   deploy as separate health-checked change.
+
+### Wave 4 myai (2026-12-31, LIVE)
+React 19+Vite+TS frontend/, verbatim fragment/styles/legacy from
+static/index.html, exactly same look (content tests pin text/ids/API+MCP).
+Auth/APIs/SSE/MCP/DB unchanged; app.py serves dist/ + auth-gated
+/assets/*, legacy fallback. Commit ee31d78 Muse, uplink myai main,
+CI lint/typecheck/test/build/secret scan. Deployed restart
+homelab-myai, health/auth/assets/MCP verified, public 302 Authelia.
+Rollback rm -rf dist + restart. Backup /root/backups/myai-wave4-20261231/.
+Healthchecks offsite drop-ins wired a1+micro-1 success-only, exit 75
+cap-deferred no ping; checks/env keys pending dashboard/API key.
