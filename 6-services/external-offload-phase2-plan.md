@@ -262,7 +262,7 @@ main + uplink + verify live. Rollback e25c0a3.
   success: pinned actions, contents:read, npm ci, lint, typecheck,
   test (32 content checks), committed-bundle-matches-build, secret
   scan. Bundle deterministic local/a1/GitHub, sha256 24619d57...,
-  294,057 bytes (gzip ~86.5KB vs 21.4KB before; React cost).
+  294,068 bytes (gzip ~86.5KB vs 21.4KB before; React cost).
 - Parity verified in jsdom vs original: guest login (theme cookie/
   localStorage, title, history hook, DOM) and logged-in portal
   (rendered text + DOM ids identical, 22 apps, root hidden).
