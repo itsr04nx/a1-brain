@@ -78,12 +78,21 @@ key "firm-alerts" into the env file. See
   Missing file/key = silent exit 0, so drop-ins are safe to install
   before checks exist. All candidate services run as root (no User=),
   so the root-only env file is readable from ExecStopPost.
-- **No drop-ins installed yet and no timers touched.** Once ping URLs
-  exist, add per service:
-  `/etc/systemd/system/<unit>.service.d/healthchecks.conf` with
-  `[Service]\nExecStopPost=/usr/local/bin/firm-hc-ping <check-name>`
-  then `systemctl daemon-reload`. ExecStopPost sees EXIT_CODE/
-  SERVICE_RESULT: success pings the check, failure pings `<url>/fail`.
+- **Installed 2026-12-31.** Healthchecks.io account via Gmail magic
+  link (its.r04nx@gmail.com; no Google OAuth offered, Rohan approved
+  the exception), Hobbyist free plan (20 checks). 6 checks created
+  (daily period/grace): workspace-backup, paperclip-backup-rotate,
+  firm-github-uplink-backup, firm-stale-sweep, certbot (a1) and
+  ai-gateway-db-backup (micro-1). Ping URLs live only in
+  /etc/firm-healthchecks.env (root:root 600) on each host; never in
+  repo/docs/chat. Drop-ins
+  /etc/systemd/system/<unit>.service.d/healthchecks.conf run an
+  ExecStopPost shell test on SERVICE_RESULT=success, then
+  firm-hc-ping <check-name> --success (success-only ping; failure =
+  missing ping = Healthchecks alert). daemon-reload done both hosts;
+  one test ping per check returned HTTP 200 OK 2026-12-31. Note
+  certbot check covers a1 certbot.timer only; micro-1 certbot is not
+  pinged. uptime-kuma-backup not wired (not in created check set).
 
 Candidate checks (start with daily/backup; schedules UTC as configured):
 
@@ -142,13 +151,9 @@ Brevo (done 2026-12-31, except key):
    (Resend account exists but is unusable: it rejects free public
    domain providers as sending domains.)
 
-Healthchecks.io:
-1. Create account + project; create the 6 checks in §3 with the
-   period/grace shown; set notification to external email/Telegram.
-2. Put each ping URL into `/etc/firm-healthchecks.env` on the right
-   host (HC_<UNIT> keys, see template), install the ExecStopPost
-   drop-ins listed in §3, daemon-reload, run each service once
-   (`systemctl start <unit>`) and confirm the check turns green.
+Healthchecks.io: DONE 2026-12-31 (see section 3). Gmail magic-link
+account, Hobbyist free, 6 checks, URLs in root-only env,
+success-only drop-ins installed, test pings HTTP 200.
 
 UptimeRobot (or Better Stack / Uptime Kuma external):
 1. Create account; add the monitors in §4 exactly as specified
