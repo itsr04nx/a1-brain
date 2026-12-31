@@ -112,3 +112,10 @@ Each wave: preserve design/content/API, visual regression screenshots, rollback 
   (sudo), never in argv/docs.
 - Next: firm-maintenance Pages project + custom domains, game-day test
   on a throwaway hostname, then micro-1 watcher automation.
+
+## Wave 1 offer-site Astro branch (2026-12-31)
+Branch astro-refactor commit 8d0d731, Astro 5 components verbatim,
+Sentry traces 0 no PII, Actions CI pinned/least-privilege, lint/test
+pass a1 + local, text identical, zero em dashes. Pages config must
+change first: build npm run build, output dist, Node 22. Then merge
+main + uplink + verify live. Rollback e25c0a3.
