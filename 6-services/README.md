@@ -14,6 +14,8 @@ troubleshooting page. The flat [services-map.md](services-map.md) remains as the
 | OpenCode Host & Mobile App | [opencode/README.md](opencode/README.md) | `opencode.service` on `a1`, `opencode-mobile.rohan.run.place`, password auth, Kuma monitor #44 |
 | External offload Phase 1 | [external-offload-phase1-rollback.md](external-offload-phase1-rollback.md) | Cloudflare Pages, Brevo, UptimeRobot, Healthchecks, B2/restic state + rollback runbook (2026-12-31) |
 | External offload Phase 2 | [external-offload-phase2-plan.md](external-offload-phase2-plan.md) | Failover maintenance page, Actions/GHCR, Upstash audit/design (2026-12-31) |
+| Selkies exclusion | [selkies-exclusion.md](selkies-exclusion.md) | no-selkies-workspace group for service/agent accounts (2026-12-30) |
+| Firm docs RAG | [firm-docs-rag.md](firm-docs-rag.md) | Vectorized Memory search on micro-2, Tailscale-only API + CLI (2026-12-31) |
 | OCI CLI & Tenancy Control | [oci/README.md](oci/README.md) | Native `oci` CLI on `a1`, Always Free limits, security posture, and operational guardrails |
 
 Cross-cutting knowledge lives in
