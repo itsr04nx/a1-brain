@@ -119,3 +119,33 @@ Sentry traces 0 no PII, Actions CI pinned/least-privilege, lint/test
 pass a1 + local, text identical, zero em dashes. Pages config must
 change first: build npm run build, output dist, Node 22. Then merge
 main + uplink + verify live. Rollback e25c0a3.
+
+## GHCR public + ai-gateway Actions (2026-12-31)
+
+- Rohan made GHCR browser-gateway package public. First
+  unauthenticated pull on a1 failed on platform, not auth: image was
+  amd64-only, a1 is aarch64. Workflow fixed to multi-arch
+  (linux/amd64,linux/arm64, QEMU pinned by SHA), browser-infra commit
+  6278bf1 Muse, run 52916171613 success. Verified unauthenticated
+  pull on a1: tag b146fc6088b6a9d9f4a0aad872fe156c8c549037, digest
+  sha256:a5e08fc6bf27c9db6d06cd4a89afb73973beedf11bd6b35521c27003f75d4e64,
+  arm64, package visibility public. Production browser-gateway
+  untouched/healthy on local image; GHCR deploy is a separate
+  health-checked step, mind compose bind-mount drift
+  (browser-infra docs/ghcr-browser-gateway.md).
+- ai-gateway Actions to GHCR done: public itsr04nx/ai-gateway
+  workflow build-ai-gateway.yml, commit 714ba21 Muse on GitHub main
+  (same files in a1 Workspace/ai-gateway firm-change b497ff4,
+  divergent histories), pinned actions, contents:read +
+  packages:write, multi-arch, tags SHA + latest, .dockerignore
+  excludes .env/data. Run 52916314780 success, package
+  ghcr.io/itsr04nx/ai-gateway public. Verified unauthenticated pull
+  on micro-1: tag 714ba213d8b9d500a40a29bdd1eab1d3a91e19e2, digest
+  sha256:a7c92d5338877af628a68e26a3a88b212a9c3148543bb16c172ba2476d01a82f,
+  amd64. Production ai-gateway untouched.
+- Rollback: previous SHA tag, or restore local compose build.
+  Docs in each repo under docs/ghcr-*.md.
+- Caveat: micro-1 ai-gateway working tree dirty vs GitHub (modified
+  main.py/index.html, untracked adaptive_engine/ml_router at 940a9c6).
+  Do not deploy GHCR image to micro-1 until production code is fully
+  synced to GitHub and diff-checked.
