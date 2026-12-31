@@ -12,6 +12,7 @@ troubleshooting page. The flat [services-map.md](services-map.md) remains as the
 | Mail | [mail/README.md](mail/README.md) | docker-mailserver, SnappyMail, firm-mail bridge, aliases |
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Uptime Kuma, Netdata, alert routing, severity |
 | OpenCode Host & Mobile App | [opencode/README.md](opencode/README.md) | `opencode.service` on `a1`, `opencode-mobile.rohan.run.place`, password auth, Kuma monitor #44 |
+| External offload Phase 1 | [external-offload-phase1-rollback.md](external-offload-phase1-rollback.md) | Cloudflare Pages, Brevo, UptimeRobot, Healthchecks, B2/restic state + rollback runbook (2026-12-31) |
 | OCI CLI & Tenancy Control | [oci/README.md](oci/README.md) | Native `oci` CLI on `a1`, Always Free limits, security posture, and operational guardrails |
 
 Cross-cutting knowledge lives in
