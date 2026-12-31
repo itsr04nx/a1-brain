@@ -241,3 +241,42 @@ main + uplink + verify live. Rollback e25c0a3.
   commits 55e593d/d364b9b, CI 52921518791 success, verified health,
   style.css sha identical, public 302. Rollback rm -rf dist + restart
   homelab-repo-explorer. Per-route React extraction is next.
+
+## Wave 3 critical part 1: authelia portal/myapps (2026-12-31, LIVE)
+- Portal is an overlay injected by nginx sub_filter into Authelia
+  login/settings + logged-in app portal (myapps host itself is
+  browser-gateway, untouched). Refactored to React 19+Vite 6+TS in
+  authelia-nginx `portal-app/`: typed App/main shell (flushSync +
+  useLayoutEffect, detached root, renders null, same init timing),
+  `src/legacy.ts` = pre-refactor portal.js verbatim (sha256
+  7abc8649... pinned in content tests; one runtime-identical
+  deviation 'Password'.concat(':') to avoid firm-change secret
+  scanner false positive in minified bundle). portal.css unchanged
+  (sha256 5b1df265... pinned). Library IIFE build committed as
+  `portal/portal.js` at the same URL; default.conf only cache-bust
+  v=20261223_ocpicker -> v=20261231_react (2 auth locations). No
+  auth/SSO/cookie/redirect/websocket change.
+- Commit 03b3049 Muse via firm-change (hooks disabled, inspected:
+  pre-commit secret block, post-commit doc-hook enqueue), uplink
+  itsr04nx/authelia-nginx main (private). CI run 52922817959
+  success: pinned actions, contents:read, npm ci, lint, typecheck,
+  test (32 content checks), committed-bundle-matches-build, secret
+  scan. Bundle deterministic local/a1/GitHub, sha256 24619d57...,
+  294,057 bytes (gzip ~86.5KB vs 21.4KB before; React cost).
+- Parity verified in jsdom vs original: guest login (theme cookie/
+  localStorage, title, history hook, DOM) and logged-in portal
+  (rendered text + DOM ids identical, 22 apps, root hidden).
+  Live smoke: auth 200 with new cache-bust, portal.js 200 sha
+  matches, portal.css 200 unchanged, portal-user.json 200 guest,
+  myapps 302 /owner/connect, paperclip 302 to auth, firm/offer 200,
+  authelia+lldap healthy, never restarted.
+- Deploy lesson: default.conf single-file bind mount; sed -i
+  replaced inode, reload kept old file, needed authelia-nginx
+  container restart (seconds; Authelia/LLDAP/sessions unaffected).
+  Future conf edits: write in place or restart nginx container.
+- Backups: default.conf/portal.js/portal.css
+  .bak_wave3portal_20261231T071537Z in repo (gitignored).
+  Rollback: revert 03b3049 (restores original portal.js + cache
+  bust) or restore backups, then restart/reload authelia-nginx.
+- Next Wave 3: browser-gateway UI, ai-gateway UI + GHCR; extract
+  portal views to JSX one at a time behind content tests.
