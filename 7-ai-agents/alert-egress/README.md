@@ -1,8 +1,10 @@
-# Firm external monitoring + Resend alert egress (Phase 1 items 3+4, prep)
+# Firm external monitoring + Brevo alert egress (Phase 1 items 3+4)
 
-Prepared 2026-12-31 by Muse. No external accounts created; everything here
-is inert until Rohan/parent creates the Resend / Healthchecks.io /
-UptimeRobot accounts and fills the env files. See
+Prepared 2026-12-31 by Muse; egress rewired Resend -> Brevo 2026-12-31
+(Resend rejected rohan.run.place: free public domain providers not
+allowed). Brevo domain authenticated, sender alerts@rohan.run.place
+verified, Free 300/day. Egress is inert until Rohan pastes the Brevo API
+key "firm-alerts" into the env file. See
 `~/workspace/firm-offload-audit.md` §3/§6 (local) for the audit context.
 
 ## 1. Alert-ingest inventory (as found)
@@ -36,32 +38,36 @@ UptimeRobot accounts and fills the env files. See
   /usr/local/bin, /usr/local/lib, alert-ingest or firm-mail config on a1,
   nor systemd//usr/local/bin on micro-1 (existence check only).
 
-## 2. Resend egress (ready-to-enable, deployed inert)
+## 2. Brevo egress (ready-to-enable, deployed inert)
 
-- New module `/usr/local/lib/firm_alert_egress.py` (source:
-  `firm_alert_egress.py` here), imported by alert-ingest (patch:
-  `homelab-alert-ingest-resend.patch`).
+- Module `/usr/local/lib/firm_alert_egress.py` (source:
+  `firm_alert_egress.py` here), imported by alert-ingest.
 - Config via environment or `/etc/homelab-alert-ingest/alert-egress.env`
-  (root:paperclip 640, template `alert-egress.env.example`, installed
-  empty): `RESEND_API_KEY`, `ALERT_FROM`, `ALERT_TO` (comma-separated),
-  optional `RESEND_DAILY_LIMIT` (default 90), `ALERT_COOLDOWN_SEC`
-  (default 3600), `RESEND_API_URL` (test override).
-- Behaviour: key absent -> existing local SMTP fallback, byte-for-byte
-  the old behaviour. Key present -> Resend `POST /emails`; on Resend
-  error -> local SMTP fallback. New SEV-1 (and ALERT STORM) issues also
-  send an external paging copy via Resend only (no local copy, so
-  nothing changes until the key exists).
+  (root:paperclip 640, template `alert-egress.env.example`):
+  `BREVO_API_KEY` (empty = inert), `ALERT_FROM` default
+  `Rohan Alerts <alerts@rohan.run.place>`, `ALERT_TO` preset to
+  its.r04nx@gmail.com, optional `BREVO_DAILY_LIMIT` (default 90, under
+  Brevo free 300/day), `ALERT_COOLDOWN_SEC` (default 3600),
+  `BREVO_API_URL` (test override).
+- Behaviour: key absent -> existing local SMTP fallback, unchanged.
+  Key present -> Brevo `POST https://api.brevo.com/v3/smtp/email`
+  (`api-key` header, sender/to/subject/textContent); on Brevo error ->
+  local SMTP fallback. New SEV-1 (and ALERT STORM) issues also send an
+  external paging copy via Brevo only (no local copy, so nothing
+  changes until the key exists).
 - Rate guard (persisted `/var/lib/homelab-alert-ingest/egress-state.json`):
-  token bucket burst 10, refill = daily-limit/day; hard cap 90/day UTC
-  (under Resend free 100/day); per-dedupe-key cooldown 1h. Suppressed
-  sends are not rerouted locally.
-- Tests: `test_firm_alert_egress.py` — 8 mock tests (send shape, no-key
-  fallback/skip, cooldown, daily cap, burst bucket, Resend-error
-  fallback). No real key, no real email.
-- Enable (after account + domain verified, §5): fill the env file,
-  `systemctl restart homelab-alert-ingest`, watch
-  `journalctl -u homelab-alert-ingest` for `external notify resend-sent`
-  / `fallback email egress ...`. Rollback: empty the env file + restart.
+  token bucket burst 10, refill = daily-limit/day; hard cap 90/day UTC;
+  per-dedupe-key cooldown 1h. Suppressed sends are not rerouted locally.
+- Tests: `test_firm_alert_egress.py` — 10 mock tests (Brevo send shape,
+  default sender, no-key fallback/skip, cooldown, daily cap, burst
+  bucket, Brevo-error fallback). No real key, no real email.
+- Enable: paste key after `BREVO_API_KEY=` in the env file (Rohan does
+  this himself; never commit/chat the key), then
+  `sudo systemctl restart homelab-alert-ingest`, watch
+  `journalctl -u homelab-alert-ingest` for `external notify brevo-sent`
+  / `fallback email egress ...`. Rollback: empty the key + restart.
+- Test send after enabling (one real email to ALERT_TO):
+  `sudo -u paperclip python3 -c "import sys; sys.path.insert(0,'/usr/local/lib'); import firm_alert_egress as e; print(e.send_alert_email('[TEST] Firm Brevo egress','Brevo alert egress test from a1.',dedupe_key='manual-test'))"`
 
 ## 3. Healthchecks.io readiness
 
@@ -120,27 +126,21 @@ vs a1 failure.
 
 ## 5. Account-side steps for Rohan/parent (browser work, not done here)
 
-Account email rule: rohan@rohan.run.place, Gmail only if domain refused;
+Account rule (Rohan, 2026-12-31): Continue with Google OAuth for all external accounts;
 add Gmail as recovery/secondary wherever allowed (domain-expiry risk).
 
-Resend:
-1. Create account, add domain rohan.run.place.
-2. Add the DNS records Resend shows at DNSExit: DKIM TXT
-   (`resend._domainkey`), return-path/MX+SPF on the `send` subdomain
-   (exact host/values come from the Resend dashboard — do not guess).
-3. DMARC caution: current DMARC is p=quarantine with strict alignment
-   (adkim=s, aspf=s). Resend DKIM signs with d=rohan.run.place so DKIM
-   alignment passes; SPF alignment will not (return path is a
-   subdomain) — that is acceptable while DKIM aligns, but do not relax
-   DMARC or edit the existing mailserver SPF/DKIM records to "fix" it
-   without checking existing mail flow first.
-4. Create an API key (sending access only), fill
-   `/etc/homelab-alert-ingest/alert-egress.env` on a1
-   (RESEND_API_KEY, ALERT_FROM e.g. `Firm Alerts <alerts@rohan.run.place>`,
-   ALERT_TO = external mailbox), restart homelab-alert-ingest, send a
-   test by temporarily lowering ALERT_COOLDOWN_SEC or triggering a
-   controlled SEV-1, confirm delivery + journal `resend-sent`.
-5. Free tier 100/day; egress guard caps at 90/day by default.
+Brevo (done 2026-12-31, except key):
+1. Account via Google OAuth its.r04nx@gmail.com, Free 300/day, org
+   ObseraSEC. Domain rohan.run.place authenticated (brevo-code TXT +
+   brevo1/brevo2 DKIM CNAMEs at DNSExit, TTL 300); existing strict
+   DMARC p=quarantine adkim=s aspf=s kept, Brevo p=none not added.
+   Sender alerts@rohan.run.place verified.
+2. Rohan creates API key "firm-alerts" and pastes it into
+   `/etc/homelab-alert-ingest/alert-egress.env` himself, restarts
+   homelab-alert-ingest, runs the §2 test send, confirms delivery +
+   journal `brevo-sent`. Guard caps at 90/day by default.
+   (Resend account exists but is unusable: it rejects free public
+   domain providers as sending domains.)
 
 Healthchecks.io:
 1. Create account + project; create the 6 checks in §3 with the

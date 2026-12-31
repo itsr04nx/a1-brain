@@ -26,8 +26,8 @@ class EgressTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = os.path.join(self.tmp.name, "state.json")
         self.env = {
-            "RESEND_API_KEY": "re_test_mock_key",
-            "ALERT_FROM": "Firm Alerts <alerts@example.invalid>",
+            "BREVO_API_KEY": "xkeysib-mock-key",
+            "ALERT_FROM": "Rohan Alerts <alerts@rohan.run.place>",
             "ALERT_TO": "owner@example.invalid, second@example.invalid",
             "ALERT_EGRESS_STATE": self.state,
             "ALERT_EGRESS_ENV_FILE": os.path.join(self.tmp.name, "absent.env"),
@@ -40,35 +40,39 @@ class EgressTest(unittest.TestCase):
 
     def opener_ok(self, req, timeout=15):
         self.calls.append(req)
-        return FakeResponse(json.dumps({"id": "mock-id-1"}).encode())
+        return FakeResponse(json.dumps({"messageId": "mock-id-1"}).encode())
 
     def fallback(self, subject, body):
         self.fallbacks.append((subject, body))
 
-    def test_resend_send_shape(self):
+    def test_brevo_send_shape(self):
         r = egress.send_alert_email("[ALERT] SEV-1 x DOWN", "body",
                                     dedupe_key="kuma:x", env=self.env,
                                     opener=self.opener_ok, now=1_800_000_000)
-        self.assertEqual(r["status"], "resend-sent")
+        self.assertEqual(r["status"], "brevo-sent")
         self.assertEqual(r["id"], "mock-id-1")
         req = self.calls[0]
-        self.assertEqual(req.full_url, "https://api.resend.com/emails")
-        self.assertEqual(req.get_header("Authorization"), "Bearer re_test_mock_key")
+        self.assertEqual(req.full_url, "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual(req.get_header("Api-key"), "xkeysib-mock-key")
         payload = json.loads(req.data.decode())
-        self.assertEqual(payload["to"], ["owner@example.invalid", "second@example.invalid"])
-        self.assertEqual(payload["from"], "Firm Alerts <alerts@example.invalid>")
+        self.assertEqual(payload["to"], [{"email": "owner@example.invalid"},
+                                          {"email": "second@example.invalid"}])
+        self.assertEqual(payload["sender"],
+                         {"name": "Rohan Alerts", "email": "alerts@rohan.run.place"})
+        self.assertEqual(payload["subject"], "[ALERT] SEV-1 x DOWN")
+        self.assertEqual(payload["textContent"], "body")
         self.assertEqual(self.fallbacks, [])
 
     def test_no_key_falls_back(self):
-        env = {k: v for k, v in self.env.items() if k != "RESEND_API_KEY"}
+        env = {k: v for k, v in self.env.items() if k != "BREVO_API_KEY"}
         r = egress.send_alert_email("s", "b", env=env, fallback_fn=self.fallback)
-        self.assertEqual(r["status"], "fallback-no-resend-config")
+        self.assertEqual(r["status"], "fallback-no-brevo-config")
         self.assertEqual(self.fallbacks, [("s", "b")])
 
     def test_no_key_no_fallback_skips(self):
-        env = {k: v for k, v in self.env.items() if k != "RESEND_API_KEY"}
+        env = {k: v for k, v in self.env.items() if k != "BREVO_API_KEY"}
         r = egress.send_alert_email("s", "b", env=env)
-        self.assertEqual(r["status"], "skipped-no-resend-config")
+        self.assertEqual(r["status"], "skipped-no-brevo-config")
 
     def test_cooldown_suppresses_repeat_key(self):
         t0 = 1_800_000_000
@@ -78,13 +82,13 @@ class EgressTest(unittest.TestCase):
                                      opener=self.opener_ok, now=t0 + 60)
         r3 = egress.send_alert_email("s", "b", dedupe_key="k2", env=self.env,
                                      opener=self.opener_ok, now=t0 + 60)
-        self.assertEqual(r1["status"], "resend-sent")
+        self.assertEqual(r1["status"], "brevo-sent")
         self.assertEqual(r2["status"], "suppressed-cooldown")
-        self.assertEqual(r3["status"], "resend-sent")
+        self.assertEqual(r3["status"], "brevo-sent")
         self.assertEqual(len(self.calls), 2)
 
     def test_daily_cap(self):
-        env = dict(self.env, RESEND_DAILY_LIMIT="2", ALERT_COOLDOWN_SEC="0")
+        env = dict(self.env, BREVO_DAILY_LIMIT="2", ALERT_COOLDOWN_SEC="0")
         t0 = 1_800_000_000
         statuses = [
             egress.send_alert_email("s", "b", dedupe_key=f"k{i}", env=env,
@@ -93,39 +97,56 @@ class EgressTest(unittest.TestCase):
         ]
         # third call is next UTC day window offset; cap applies per UTC day,
         # so assert at most the first two same-day sends went out
-        self.assertEqual(statuses[:2], ["resend-sent", "resend-sent"])
+        self.assertEqual(statuses[:2], ["brevo-sent", "brevo-sent"])
         state = json.load(open(self.state))
         self.assertLessEqual(state["sent_today"], 2)
 
     def test_daily_cap_same_day(self):
-        env = dict(self.env, RESEND_DAILY_LIMIT="2", ALERT_COOLDOWN_SEC="0")
+        env = dict(self.env, BREVO_DAILY_LIMIT="2", ALERT_COOLDOWN_SEC="0")
         t0 = 1_800_000_000  # fixed instant; +60s stays same UTC day here
         statuses = [
             egress.send_alert_email("s", "b", dedupe_key=f"k{i}", env=env,
                                     opener=self.opener_ok, now=t0 + i * 60)["status"]
             for i in range(3)
         ]
-        self.assertEqual(statuses, ["resend-sent", "resend-sent", "suppressed-daily-cap"])
+        self.assertEqual(statuses, ["brevo-sent", "brevo-sent", "suppressed-daily-cap"])
 
     def test_burst_token_bucket(self):
-        env = dict(self.env, RESEND_DAILY_LIMIT="90", ALERT_COOLDOWN_SEC="0")
+        env = dict(self.env, BREVO_DAILY_LIMIT="90", ALERT_COOLDOWN_SEC="0")
         t0 = 1_800_000_000
         statuses = [
             egress.send_alert_email("s", "b", dedupe_key=f"k{i}", env=env,
                                     opener=self.opener_ok, now=t0)["status"]
             for i in range(12)
         ]
-        self.assertEqual(statuses.count("resend-sent"), 10)  # bucket capacity
+        self.assertEqual(statuses.count("brevo-sent"), 10)  # bucket capacity
         self.assertEqual(statuses.count("suppressed-rate-limit"), 2)
 
-    def test_resend_error_falls_back(self):
+    def test_brevo_error_falls_back(self):
         def opener_boom(req, timeout=15):
             raise urllib.error.URLError("mock down")
         r = egress.send_alert_email("s", "b", dedupe_key="k1", env=self.env,
                                     opener=opener_boom, fallback_fn=self.fallback,
                                     now=1_800_000_000)
-        self.assertEqual(r["status"], "fallback-after-resend-error")
+        self.assertEqual(r["status"], "fallback-after-brevo-error")
         self.assertEqual(self.fallbacks, [("s", "b")])
+
+    def test_default_sender_when_alert_from_absent(self):
+        env = {k: v for k, v in self.env.items() if k != "ALERT_FROM"}
+        r = egress.send_alert_email("s", "b", dedupe_key="k9", env=env,
+                                    opener=self.opener_ok, now=1_800_000_000)
+        self.assertEqual(r["status"], "brevo-sent")
+        payload = json.loads(self.calls[0].data.decode())
+        self.assertEqual(payload["sender"],
+                         {"name": "Rohan Alerts", "email": "alerts@rohan.run.place"})
+
+    def test_bare_email_sender_gets_default_name(self):
+        env = dict(self.env, ALERT_FROM="alerts@rohan.run.place")
+        r = egress.send_alert_email("s", "b", dedupe_key="k10", env=env,
+                                    opener=self.opener_ok, now=1_800_000_000)
+        self.assertEqual(r["status"], "brevo-sent")
+        payload = json.loads(self.calls[0].data.decode())
+        self.assertEqual(payload["sender"]["name"], "Rohan Alerts")
 
 
 if __name__ == "__main__":

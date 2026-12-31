@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""External alert egress for the Firm (Resend), ready-to-enable.
+"""External alert egress for the Firm (Brevo), ready-to-enable.
 
 Behaviour
 ---------
-- If RESEND_API_KEY + ALERT_FROM + ALERT_TO are configured, alert email is
-  sent via the Resend HTTP API (https://api.resend.com/emails).
+- If BREVO_API_KEY + ALERT_TO are configured, alert email is sent via the
+  Brevo transactional API (POST https://api.brevo.com/v3/smtp/email).
+  Sender defaults to "Rohan Alerts <alerts@rohan.run.place>" (verified in
+  Brevo, domain authenticated 2026-12-31); ALERT_FROM overrides it.
 - If they are absent, nothing changes: the caller-supplied fallback (the
   existing local SMTP/Mailpit path in homelab-alert-ingest) is used, or the
   send is skipped when no fallback is supplied (SEV-1 paging copy).
-- If Resend errors, the fallback is used so an alert is never lost solely
+- If Brevo errors, the fallback is used so an alert is never lost solely
   because the external provider failed.
-- Rate guard (Resend free tier is 100/day): a persisted token bucket
+- Rate guard (Brevo free tier is 300/day; guard stays at 90/day): a persisted token bucket
   (burst capacity, slow refill), a hard daily cap (default 90/day, UTC),
   and a per-dedupe-key cooldown (default 1h). Suppressed sends are logged
   by the caller via the returned status and are NOT rerouted to the
@@ -18,11 +20,11 @@ Behaviour
 
 Configuration (environment, or KEY=VALUE lines in the env file below;
 real environment wins):
-  RESEND_API_KEY        secret, never commit
-  ALERT_FROM            e.g. "Firm Alerts <alerts@rohan.run.place>"
+  BREVO_API_KEY         secret, never commit (Brevo key "firm-alerts")
+  ALERT_FROM            default "Rohan Alerts <alerts@rohan.run.place>"
   ALERT_TO              comma-separated recipients (external mailbox)
-  RESEND_API_URL        override for tests/mocks (default api.resend.com)
-  RESEND_DAILY_LIMIT    default 90
+  BREVO_API_URL         override for tests/mocks (default api.brevo.com)
+  BREVO_DAILY_LIMIT     default 90 (under Brevo free 300/day)
   ALERT_COOLDOWN_SEC    default 3600 (per dedupe key)
   ALERT_EGRESS_ENV_FILE default /etc/homelab-alert-ingest/alert-egress.env
   ALERT_EGRESS_STATE    default /var/lib/homelab-alert-ingest/egress-state.json
@@ -32,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -40,7 +43,8 @@ from typing import Any, Callable, Dict, Optional
 
 DEFAULT_ENV_FILE = "/etc/homelab-alert-ingest/alert-egress.env"
 DEFAULT_STATE = "/var/lib/homelab-alert-ingest/egress-state.json"
-DEFAULT_API_URL = "https://api.resend.com/emails"
+DEFAULT_API_URL = "https://api.brevo.com/v3/smtp/email"
+DEFAULT_FROM = "Rohan Alerts <alerts@rohan.run.place>"
 BUCKET_CAPACITY = 10.0  # burst allowance; refill spreads the daily cap
 
 
@@ -67,7 +71,19 @@ def load_config(env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
 
 
 def is_configured(cfg: Dict[str, str]) -> bool:
-    return bool(cfg.get("RESEND_API_KEY") and cfg.get("ALERT_FROM") and cfg.get("ALERT_TO"))
+    # ALERT_FROM has a verified default; key + recipient enable egress.
+    return bool(cfg.get("BREVO_API_KEY") and cfg.get("ALERT_TO"))
+
+
+def _parse_sender(raw: str) -> Dict[str, str]:
+    raw = (raw or DEFAULT_FROM).strip()
+    m = re.match(r"^(.*?)\s*<([^<>@\s]+@[^<>@\s]+)>$", raw)
+    if m:
+        return {"name": m.group(1).strip().strip('"') or "Rohan Alerts",
+                "email": m.group(2).strip()}
+    if "@" in raw:
+        return {"name": "Rohan Alerts", "email": raw}
+    return {"name": "Rohan Alerts", "email": "alerts@rohan.run.place"}
 
 
 class RateGuard:
@@ -138,19 +154,21 @@ def _default_opener(req: urllib.request.Request, timeout: int = 15):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def send_via_resend(cfg: Dict[str, str], subject: str, body: str,
-                    opener: Optional[Callable] = None) -> Dict[str, Any]:
+def send_via_brevo(cfg: Dict[str, str], subject: str, body: str,
+                   opener: Optional[Callable] = None) -> Dict[str, Any]:
     payload = {
-        "from": cfg["ALERT_FROM"],
-        "to": [a.strip() for a in cfg["ALERT_TO"].split(",") if a.strip()],
+        "sender": _parse_sender(cfg.get("ALERT_FROM", "")),
+        "to": [{"email": a.strip()}
+               for a in cfg["ALERT_TO"].split(",") if a.strip()],
         "subject": subject[:200],
-        "text": body,
+        "textContent": body,
     }
     req = urllib.request.Request(
-        cfg.get("RESEND_API_URL") or DEFAULT_API_URL,
+        cfg.get("BREVO_API_URL") or DEFAULT_API_URL,
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {cfg['RESEND_API_KEY']}",
+            "api-key": cfg["BREVO_API_KEY"],
+            "Accept": "application/json",
             "Content-Type": "application/json",
             "User-Agent": "firm-alert-egress/1.0",
         },
@@ -172,15 +190,15 @@ def send_alert_email(subject: str, body: str, dedupe_key: Optional[str] = None,
         if fallback_fn is not None:
             try:
                 fallback_fn(subject, body)
-                return {"status": "fallback-no-resend-config"}
+                return {"status": "fallback-no-brevo-config"}
             except Exception as exc:  # noqa: BLE001
                 return {"status": "fallback-failed", "error": str(exc)}
-        return {"status": "skipped-no-resend-config"}
+        return {"status": "skipped-no-brevo-config"}
 
     key = dedupe_key or hashlib.sha256(subject.encode("utf-8")).hexdigest()[:16]
     guard = RateGuard(
         cfg.get("ALERT_EGRESS_STATE", DEFAULT_STATE),
-        daily_limit=int(cfg.get("RESEND_DAILY_LIMIT") or 90),
+        daily_limit=int(cfg.get("BREVO_DAILY_LIMIT") or 90),
         cooldown_sec=int(cfg.get("ALERT_COOLDOWN_SEC") or 3600),
         now=now,
     )
@@ -189,14 +207,14 @@ def send_alert_email(subject: str, body: str, dedupe_key: Optional[str] = None,
         return {"status": f"suppressed-{reason}", "key": key}
 
     try:
-        result = send_via_resend(cfg, subject, body, opener=opener)
-        return {"status": "resend-sent", "id": result.get("id"), "key": key}
+        result = send_via_brevo(cfg, subject, body, opener=opener)
+        return {"status": "brevo-sent", "id": result.get("messageId"), "key": key}
     except Exception as exc:  # noqa: BLE001 - urllib errors, HTTP errors, bad JSON
         if fallback_fn is not None:
             try:
                 fallback_fn(subject, body)
-                return {"status": "fallback-after-resend-error", "error": str(exc), "key": key}
+                return {"status": "fallback-after-brevo-error", "error": str(exc), "key": key}
             except Exception as fb_exc:  # noqa: BLE001
                 return {"status": "all-egress-failed", "error": str(exc),
                         "fallback_error": str(fb_exc), "key": key}
-        return {"status": "resend-failed", "error": str(exc), "key": key}
+        return {"status": "brevo-failed", "error": str(exc), "key": key}
