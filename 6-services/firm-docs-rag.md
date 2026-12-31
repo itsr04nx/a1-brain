@@ -49,3 +49,17 @@ retrieval instead of grepping markdown files.
   Gateway-native firm_docs_search built-in (like web_search) is a
   future gateway code change requiring a production restart;
   MCP wrapper above needs no gateway change.
+
+## Enabled in agent configs (2026-12-31)
+- Paperclip OpenCode config (/home/paperclip/.config/opencode/opencode.json):
+  mcp.firm-docs local command /usr/local/bin/firm-docs-mcp, enabled.
+- OpenCode service config (/home/ubuntu/.config/opencode/opencode.json):
+  same mcp.firm-docs entry, enabled.
+- myai: mcp_servers row for rohan, slug firm_docs, stdio
+  python3 /usr/local/bin/firm-docs-mcp (myai stdio allowlist),
+  enabled, status ready, tool firm_docs_search. No UI change.
+- Backups taken before edits: opencode.json.bak_firmdocs_* beside
+  each config, myai.db.bak_firmdocs_* beside the database.
+  Rollback: restore backup or remove/disable the firm-docs entry.
+- GHCR rollback and Paperclip optimisation summaries added as
+  ghcr-rollback.md and paperclip-optimisation.md for exact RAG hits.

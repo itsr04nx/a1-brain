@@ -21,3 +21,5 @@ troubleshooting page. The flat [services-map.md](services-map.md) remains as the
 Cross-cutting knowledge lives in
 [7-ai-agents/domain-knowledge](../7-ai-agents/domain-knowledge/README.md) and
 [7-ai-agents/README.md](../7-ai-agents/README.md).
+| GHCR rollback | [ghcr-rollback.md](ghcr-rollback.md) | browser-gateway/ai-gateway GHCR SHA-tag rollback (2026-12-31) |
+| Paperclip optimisation | [paperclip-optimisation.md](paperclip-optimisation.md) | Gate 4 to 2, cooldowns, idle daemons, memory 5.3 to 4.2GB (2026-12-29) |
