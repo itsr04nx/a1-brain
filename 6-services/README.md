@@ -24,3 +24,4 @@ Cross-cutting knowledge lives in
 | GHCR rollback | [ghcr-rollback.md](ghcr-rollback.md) | browser-gateway/ai-gateway GHCR SHA-tag rollback (2026-12-31) |
 | Paperclip optimisation | [paperclip-optimisation.md](paperclip-optimisation.md) | Gate 4 to 2, cooldowns, idle daemons, memory 5.3 to 4.2GB (2026-12-29) |
 | Stuck docker stats incident | [incident-stuck-docker-stats-2027-01-02.md](incident-stuck-docker-stats-2027-01-02.md) | 3-day agent docker stats overloaded a1; killed, reaper timer guardrail (2027-01-02) |
+| Disk cleanup ff volumes | [disk-cleanup-ff-volumes-2027-01-02.md](disk-cleanup-ff-volumes-2027-01-02.md) | Inactive ff volumes archived to B2 snapshot eb0ca4b5 and deleted; disk 89% to 80% (2027-01-02) |
