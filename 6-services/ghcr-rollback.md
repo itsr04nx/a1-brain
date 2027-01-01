@@ -34,3 +34,31 @@ and recreate the container.
   verified unauthenticated amd64 pull on micro-1. Production
   container untouched. Do not deploy the GHCR image to micro-1 until
   production code is fully synced to GitHub and diff-checked.
+
+## Production GHCR deploy (2027-01-02)
+
+Rohan approved deploying GHCR images to production. Both services
+now run pinned GHCR SHA tags with source bind mounts removed:
+
+- browser-gateway on a1: ghcr.io/itsr04nx/browser-gateway:66d0715556356c2728e28b6ac8a18504621ac289
+  (digest sha256:fefd346d..., arm64). Compose in browser-infra
+  commit 503cd63. gateway:/app mount removed; data/profile/squid/
+  lldap/docs/run-ui mounts unchanged. Backup (root-only):
+  /root/backups/ghcr-deploy-20270101T190945Z/ on a1. Verified healthy,
+  /health ok sessions=1, auth 200, myapps 302, paperclip 302,
+  ff-rohan untouched, ensure_session("muse") PermissionError
+  (no-selkies-workspace deny intact).
+- ai-gateway on micro-1: ghcr.io/itsr04nx/ai-gateway:bd586ad055567dd41516556a82534b767927a057
+  (digest sha256:091f31a8..., amd64). Compose commit c2d0a50 in
+  ai-gateway repo, micro-1 HEAD advanced to c2d0a50. ./app:/app
+  mount removed; data volume + .env unchanged. Backup (root-only):
+  /root/backups/ghcr-deploy-20270101T190955Z/ on micro-1. Verified
+  /health ok 62/62 models auth_synced, dashboard 200, ml/adaptive
+  status 200, /v1/models still Bearer-gated, myai/paperclip/auth/
+  myapps dependents responding.
+
+Rollback either service: restore backed-up compose (local build +
+source mount), recreate only that service, health-check. Previous
+local images kept on hosts (browser-browser-gateway 9ec5d693,
+ai-gateway-ai-gateway 8d641696). Or pin previous GHCR SHA tag
+(browser b146fc60..., ai fa149307...) and recreate.

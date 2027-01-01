@@ -363,3 +363,12 @@ Rollback rm -rf dist + restart. Backup /root/backups/myai-wave4-20261231/.
 Healthchecks offsite drop-ins wired a1+micro-1 success-only, exit 75
 cap-deferred no ping; checks created, env keys installed root:root 600
 2026-12-31, test pings HTTP 200 both hosts.
+
+## GHCR production deploy (2027-01-02)
+
+Rohan approved. browser-gateway (a1) and ai-gateway (micro-1) now
+run pinned GHCR SHA images (66d0715 / bd586ad) with source bind
+mounts removed, health-verified, dependents checked. Commits:
+browser-infra 503cd63, ai-gateway c2d0a50, memory docs this commit.
+Rollback details in 6-services/ghcr-rollback.md. Remaining Phase 2:
+failover game day + watcher automation (approval needed).
