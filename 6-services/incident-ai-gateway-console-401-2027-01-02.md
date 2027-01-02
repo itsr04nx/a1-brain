@@ -123,3 +123,18 @@ Implemented 2027-01-02 (guardrail follow-up, verified):
   run exit 0, real firm/fast completion http=200, ExecStopPost ping
   success, direct ping check http=200. A silently dead probe timer
   now pages via Healthchecks.
+
+## Follow-up — probe dead-man DOWN 2027-01-02 06:15 IST (false alarm)
+Healthchecks firm-ai-gateway-probe flapped 05:59 IST and went DOWN
+06:15 IST with "received a failure signal", while every guard probe
+was OK (firm/fast 200, cred-sync OK, breaker closed, no 401/429).
+Root cause: firm-hc-ping bare mode read systemd EXIT_CODE as numeric;
+systemd sets EXIT_CODE=exited and EXIT_STATUS=0, so every guard run
+pinged /fail. Other checks use explicit --success and were unaffected.
+Fix: firm-hc-ping now keys on EXIT_STATUS + SERVICE_RESULT (backup
+firm-hc-ping.bak_20270102), logs chosen mode to journal, guard timer
+tightened 15m to 10m for margin vs the 15m Healthchecks period.
+Verified: simulated success/failure/signal envs, guard run probe OK
+http=200, journal "firm-hc-ping ai-gateway-probe --success",
+Healthchecks UP email 08:48 IST, all checks up. Real completions
+firm/fast, firm/coding, firm/reasoning, firm/auto all 200.
