@@ -96,12 +96,29 @@ Done in this incident:
   revoked credential cannot take all attempts down with it.
 - Cred-sync selector explicitly picks the active credential row
   (`active=1 order by time_updated desc limit 1`).
-Planned / in progress in the parallel guardrail work (not claimed done here):
-- Real-completion probe per provider / credential domain: a healthy
-  health endpoint, model list or successful sync does not prove the
-  upstream accepts the credential.
-- Alerting on sustained upstream 401s and on all-attempts-failed
-  completions, quiet enough to avoid alert fatigue, so the next revoked
-  credential is detected by monitoring instead of by Rohan or dead agents.
-- Tier-composition check that fails loudly if a tier's providers all share
-  one credential domain.
+Implemented 2027-01-02 (guardrail follow-up, verified):
+- Every tier has a non-console rescue: all 7 tiers now carry agy plus
+  paid freeai/auto rescue rows at priority 110 (manual_override), so no
+  tier's providers all share the console credential domain; a single
+  revoked credential cannot take every attempt in any tier down.
+- 401 failure-domain circuit breaker in ai-gateway (commit f878b23,
+  deployed as pinned GHCR image f878b23): an upstream 401 pauses the
+  whole console failure domain for 30 minutes instead of burning every
+  attempt on the same dead credential, and rescue rows sort last.
+  Tests: 10 pass. Verified after deploy: real completions on all tiers
+  returned 200.
+- Synthetic real-completion probe (commit c8c86d0): firm-ai-gateway-guard
+  runs a real firm/fast completion every 15 minutes, so a healthy health
+  endpoint, model list or successful sync is no longer taken as proof
+  the upstream accepts the credential. Failures alert via Brevo with
+  dedupe (once per incident) and a recovery notice, quiet enough to
+  avoid alert fatigue.
+- Cred-sync guardrails (commit c8c86d0): selector regression fixture
+  pinning the active-row selection, plus alerts on credential-row
+  ambiguity and on auth-sync failure, so the inactive-row bug cannot
+  silently recur.
+Pending (needs Rohan):
+- Healthchecks.io dead-man switch for the probe: Rohan to create the
+  check and provide it as HC_AI_GATEWAY_PROBE; until then the 15-minute
+  probe and its Brevo dedupe/recovery alerts are live, but a silently
+  dead probe timer would not itself page.

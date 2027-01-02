@@ -20,7 +20,7 @@
 
 | ID (Click to Read) | Summary | Ticket | Detected | Status | Severity | Owner | Size |
 |---|---|---|---|---|---|---|---|
-| [INC-2027-01-02-03](/docs?path=incidents/INC-2027-01-02-03.md) | AI gateway console 401: synced OpenCode Console credential revoked, firm/fast  | — | 2027-01-02 ~04:12 IST (Rohan report; last success 2026-12-31 06:50 UTC) | Resolved | SEV-2 | Muse | 3.2 KB |
+| [INC-2027-01-02-03](/docs?path=incidents/INC-2027-01-02-03.md) | AI gateway console 401: synced OpenCode Console credential revoked, firm/fast  | — | 2027-01-02 ~04:12 IST (Rohan report; last success 2026-12-31 06:50 UTC) | Resolved | SEV-2 | Muse | 4.2 KB |
 | [INC-2027-01-02-02](/docs?path=incidents/INC-2027-01-02-02.md) | a1 disk 89% cleanup: inactive ff volumes archived to B2 and deleted (disk 89 t | — | 2027-01-02 IST (disk 89% on a1) | Resolved | SEV-3 | Muse | 1.8 KB |
 | [INC-2027-01-02-01](/docs?path=incidents/INC-2027-01-02-01.md) | Stuck docker stats agent command overloaded a1 (load 19-23, swap full) | — | 2027-01-02 night IST (health check; kill approved 01:13 IST) | Resolved | SEV-2 | Muse | 2.0 KB |
 | [INC-2026-12-29-03](/docs?path=incidents/INC-2026-12-29-03.md) | Scheduled Jobs & Audit transient 503, verified recovered — 5-signals recovery; recurrence of ROH-234 pattern | ROH-234 | 2026-12-29 17:04:31 UTC (Uptime Kuma monitor #33 via homelab-alert-ingest) | **Resolved** 2026-12-29 17:15 UTC — 5-signals verified; consolidated with ROH-234/INC-2026-12-28-01 episode | SEV-1 | IT Admin Agent | — |
