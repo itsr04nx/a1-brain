@@ -52,7 +52,10 @@ services:
       - adguard
 
   browser-gateway:
-    build: ./gateway
+    # GHCR production image, pinned to gateway source commit (2027-01-02).
+    # Rollback: restore build: ./gateway + gateway:/app mount from
+    # /root/backups/ghcr-deploy-20270101T190945Z/ and recreate.
+    image: ghcr.io/itsr04nx/browser-gateway:66d0715556356c2728e28b6ac8a18504621ac289
     container_name: browser-gateway
     command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
     restart: unless-stopped
@@ -91,10 +94,8 @@ services:
       - /home/ubuntu/Workspace/browser/squid/users:/home/ubuntu/Workspace/browser/squid/users
       - /home/ubuntu/Workspace/browser/squid/blocked_domains.txt:/squid_blocked_domains.txt
       - /home/ubuntu/Workspace/browser/data:/data
-      # Mount the whole gateway dir (not just app.py). A single-file bind mount
-      # pins the inode: editors that save via rename leave the container running
-      # stale code, and a restart silently reverts to whatever is on disk.
-      - /home/ubuntu/Workspace/browser/gateway:/app
+      # No gateway source bind mount: /app comes from the pinned GHCR image
+      # above, so image and checkout cannot drift. Data/profile mounts stay.
       - /home/ubuntu/Workspace/authelia/data/lldap:/lldap_data:rw
       - /home/ubuntu/Memory:/docs:ro
       - /home/ubuntu/Workspace/authelia/nginx/avatars:/avatars:ro
@@ -110,9 +111,9 @@ services:
       - docker-socket-proxy
       - adguard
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=8)"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 5
       start_period: 10s
 
