@@ -117,8 +117,9 @@ Implemented 2027-01-02 (guardrail follow-up, verified):
   pinning the active-row selection, plus alerts on credential-row
   ambiguity and on auth-sync failure, so the inactive-row bug cannot
   silently recur.
-Pending (needs Rohan):
-- Healthchecks.io dead-man switch for the probe: Rohan to create the
-  check and provide it as HC_AI_GATEWAY_PROBE; until then the 15-minute
-  probe and its Brevo dedupe/recovery alerts are live, but a silently
-  dead probe timer would not itself page.
+- Healthchecks.io dead-man switch for the probe: installed
+  2027-01-02 as HC_AI_GATEWAY_PROBE in /etc/firm-healthchecks.env
+  (root:root 600, value never in docs/chat). Verified: guard service
+  run exit 0, real firm/fast completion http=200, ExecStopPost ping
+  success, direct ping check http=200. A silently dead probe timer
+  now pages via Healthchecks.
