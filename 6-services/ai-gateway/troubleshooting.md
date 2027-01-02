@@ -1,7 +1,7 @@
 # Firm AI Gateway — Troubleshooting
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-17  
-> **Parent:** [README.md](README.md) · **Related:** [../../7-ai-agents/domain-knowledge/failure-signatures.md](../../7-ai-agents/domain-knowledge/failure-signatures.md)
+> **Owner:** IT Operations · **Last reviewed:** 2027-01-02  
+> **Parent:** [README.md](README.md) · **Related:** [../../7-ai-agents/domain-knowledge/failure-signatures.md](../../7-ai-agents/domain-knowledge/failure-signatures.md) · [incident-ai-gateway-console-401-2027-01-02.md](../incident-ai-gateway-console-401-2027-01-02.md)
 
 ## Signature Table
 
@@ -12,6 +12,7 @@
 | `HTTP 302` to `auth.rohan.run.place` on `/v1/*` | Nginx `proxy_intercept_errors on` intercepting FastAPI `401` | Verify `proxy_intercept_errors off;` is present in `location = /v1` and `location /v1/` on `a1`, then `nginx -t && nginx -s reload` |
 | `HTTP 413` on `console-groq` during Round 1 of `web_search` | Tool result payload exceeded Groq ITPM cap (`5950–6800` tokens) | Gateway auto-learns `max_input_tokens` (`0.85x` limit) and fails over; ensure `_execute_internal_parallel_tool()` keeps excerpts capped |
 | `HTTP 503` `"OpenCode Console auth not synced yet"` | `settings` table missing fresh `access` / `org_id` | On `a1`, run `sudo /usr/local/bin/ai-gateway-sync.sh` and check `/health` (`"auth_synced": true`) |
+| `HTTP 502` + `"401 auth circuit breaker"` | Upstream 401 triggers whole-console failure-domain pause (30 min); `rescue rows sort last` per circuit breaker `f878b23` | Wait 30 min for auto-unpause; verify `sudo docker logs ai-gateway` shows breaker closed; add `freeai` rescue rows at priority 90+ if console still down; refer to [incident-ai-gateway-console-401-2027-01-02.md](../incident-ai-gateway-console-401-2027-01-02.md) for full details |
 | `Parallel MCP ... failed` (`429`/`502`/`504`) | Rate limit or transient `search.parallel.ai` error | Automatically cools down Parallel (`120s–600s` on `429`) and rolls over to DeepSeek Tools; check `DEEPSEEK_API_KEY` in `/home/ubuntu/ai-gateway/.env` if rollover fails |
 | `IncompleteRead` / `"Response content shorter than Content-Length"` on `/v1/responses` | Stale `Content-Length` copied from intermediate response | Ensure `/v1/responses` only copies `x-firm-*` headers, never `content-length` |
 

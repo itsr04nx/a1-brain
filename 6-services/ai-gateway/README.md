@@ -1,6 +1,6 @@
 # Firm AI Gateway & Web Search — Index
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-22  
+> **Owner:** IT Operations · **Last reviewed:** 2027-01-02  
 > **Endpoint:** `https://ai.rohan.run.place/v1` (external) · `http://100.100.224.19:4000/v1` (Tailscale)
 
 OpenAI-compatible firm-wide LLM router on `micro-1` (`100.100.224.19:4000`) with

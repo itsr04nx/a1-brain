@@ -52,7 +52,7 @@ To keep `a1` (`2 vCPU Neoverse-N1`, `11 GiB RAM`) dedicated to stateful core ser
   - Free `firm/*` auto-routing **never** selects `is_free = 0` routes even if a mixed/paid provider is toggled on for direct `provider/model` use.
 
 ### Failover, Quota Protection & Model Curation
-- **Zero Background Credit Drain:** `PROBE_INTERVAL_SEC = 0` (`_probe_task = None`) disables automatic 15-minute `/chat/completions` health probes so idle time consumes **zero** daily free RPD/Neurons. Manual **Probe All** / **Probe Now** buttons remain available in the UI.
+- **Zero Background Credit Drain:** `PROBE_INTERVAL_SEC = 0` (`_probe_task = None`) disables automatic 15-minute `/chat/completions` health probes so idle time consumes **zero** daily free RPD/Neurons from in-gateway probes. Manual **Probe All** / **Probe Now** buttons remain available in the UI. Note: since commit `c8c86d0`, `firm-ai-gateway-guard` runs one real `firm/fast` synthetic completion every 15 minutes (external guard, not `PROBE_INTERVAL_SEC`), which consumes a small free-tier allowance; see [../6-services/incident-ai-gateway-console-401-2027-01-02.md](../6-services/incident-ai-gateway-console-401-2027-01-02.md).
 - **Model Filtering (`/usr/local/bin/ai-gateway-sync.sh`):**
   - Keeps only strong Nemotron variants (`*ultra*`, `*super*`, `*lightning*`); disables `*nano*` and `*super-vl*`.
   - Excludes non-chat guard/classifier models (`*prompt-guard*`, `*safeguard*`), incompatible free-tier SKUs (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`, `@cf/thinkingmachines/inkling-2-small`, `@cf/meta/llama-3.2-11b-vision-instruct`, `@cf/cloudflare/clairic-flash`, `glm-5.3-flash`, `glm-4.6v-flashx`), and classifies Z.AI `*-flashx*` as paid rather than free.
@@ -60,7 +60,7 @@ To keep `a1` (`2 vCPU Neoverse-N1`, `11 GiB RAM`) dedicated to stateful core ser
 - **Compatibility Middleware (`app/main.py`):**
   - **Groq Token Cap Clamp:** Clamps `max_tokens` / `max_completion_tokens` to `<= 16384` on `console-groq` (and auto-retries at `<= 8192` on `400` token-cap errors). Does not place healthy models into cooldown on `400` validation errors.
   - **Cloudflare SSE Stream Sanitizer:** `_sanitize_sse_line()` normalizes Cloudflare Workers AI's `"delta": {"content": 0}` on usage chunks into valid JSON strings so `@ai-sdk/openai-compatible` (used by Paperclip and OpenCode v2) streams cleanly.
-- **Failover Cooldowns:** `429` (`30s` on Z.AI concurrency, `60s–600s` exponential elsewhere), `402` (`1800s`), `404`/`410` (`3600s`), `401`/`403` (`300s`), `5xx` (`30s–300s`).
+- **Failover Cooldowns:** `429` (`30s` on Z.AI concurrency, `60s–600s` exponential elsewhere), `402` (`1800s`), `404`/`410` (`3600s`), `401`/`403` triggers whole-console failure-domain circuit-breaker pause (`30 min`, rescue rows sort last; see commit `f878b23`), `5xx` (`30s–300s`).
 
 ---
 

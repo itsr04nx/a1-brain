@@ -1,14 +1,18 @@
 # Firm AI Gateway — Architecture & Ingress
 
-> **Owner:** IT Operations · **Last reviewed:** 2026-12-22  
+> **Owner:** IT Operations · **Last reviewed:** 2027-01-02  
 > **Parent:** [README.md](README.md) · **Related:** [../authelia/ingress-nginx.md](../authelia/ingress-nginx.md) · [../../4-nginx/nginx-configuration.md](../../4-nginx/nginx-configuration.md)
 
 ## Runtime Placement
 
 | Component | Host | Path / Address | Purpose |
 |---|---|---|---|
-| `ai-gateway` container | `micro-1` | `/home/ubuntu/ai-gateway/docker-compose.yml` (`100.100.224.19:4000`, `127.0.0.1:4000`) | FastAPI + Uvicorn router (`256m` RAM limit) |
-| Application code | `micro-1` | `/home/ubuntu/ai-gateway/app/main.py` & `static/index.html` | Mounted at `/app` inside container |
+| `ai-gateway` container | `micro-1` | `ghcr.io/itsr04nx/ai-gateway:<source-commit-SHA>` (`100.100.224.19:4000`, `127.0.0.1:4000`) | FastAPI + Uvicorn router (`256m` RAM limit); production pinned to `bd586ad` then `f878b23`, multi-arch (linux/amd64, linux/arm64) via GitHub Actions CI |
+| Application code | `micro-1` | Baked into the GHCR image; no source bind mount (`./app:/app` removed). `main.py`, `adaptive_engine.py`, `ml_router.py` from commit `9e03027` | ML/adaptive routing + Wave 3 React+Vite+TS dashboard (`bd586ad`) runs inside the pinned image |
+| SQLite state & cache | `micro-1` | `/home/ubuntu/ai-gateway/data/gateway.db` (`/data/gateway.db`) | Providers, models, virtual keys, `request_logs`, `search_cache` |
+| TLS ingress (`authelia-nginx`) | `a1` | `/home/ubuntu/Workspace/authelia/nginx/default.conf` | Public `https://ai.rohan.run.place/` proxy |
+| Synthetic probe / guard | `micro-1` | `/usr/local/bin/firm-ai-gateway-guard`, timer `firm-ai-gateway-guard.timer` (15 min) | Real `firm/fast` completion probe + cred-sync guardrails; Brevo once-per-incident alerts (commit `c8c86d0`) |
+| Cold log archive | `micro-2` | `/home/ubuntu/Frozen-Archives/ai-gateway/` | Weekly `zstd` archive (`>30d` logs) via `homelab-ai-gateway-log-archive.timer` |
 | SQLite state & cache | `micro-1` | `/home/ubuntu/ai-gateway/data/gateway.db` (`/data/gateway.db`) | Providers, models, virtual keys, `request_logs`, `search_cache` |
 | TLS ingress (`authelia-nginx`) | `a1` | `/home/ubuntu/Workspace/authelia/nginx/default.conf` | Public `https://ai.rohan.run.place/` proxy |
 | Cold log archive | `micro-2` | `/home/ubuntu/Frozen-Archives/ai-gateway/` | Weekly `zstd` archive (`>30d` logs) via `homelab-ai-gateway-log-archive.timer` |
@@ -30,12 +34,14 @@ Internal host/container ──Tailscale──> http://100.100.224.19:4000/v1/*
 ## Dynamic Sync & Archival
 
 - `opencode-cred-sync.timer` on `a1` runs `/usr/local/bin/ai-gateway-sync.sh` every 10 minutes to push OpenCode Console credentials (`/internal/sync-auth`), the provider/model catalog (`/internal/sync-catalog`), and Paperclip/LLDAP keys (`/internal/sync-identities`).
+- `firm-ai-gateway-guard` service (commit `c8c86d0`) runs a real `firm/fast` completion probe every 15 minutes with Brevo once-per-incident alerts; `firm-ai-gateway-guard.timer` triggers this on `a1`.
+- **401 auth circuit breaker** (commit `f878b23`): an upstream 401 pauses the entire console failure domain for 30 minutes and sorts rescue rows last. This is implemented as a pinned GHCR image (`f878b23`) and is documented in [incident-ai-gateway-console-401-2027-01-02.md](incident-ai-gateway-console-401-2027-01-02.md).
 - See [../../Infra/AI_GATEWAY_AND_SERVICE_FRAMEWORK.md](../../Infra/AI_GATEWAY_AND_SERVICE_FRAMEWORK.md) for sync details and [../../7-ai-agents/domain-knowledge/dependency-order.md](../../7-ai-agents/domain-knowledge/dependency-order.md) for blast radius rules.
 
 ## Direct Provider Credentials & Free.ai
 
 - Console-synced providers use the synced OpenCode Console Bearer token plus the provider `auth_header` org ID. Optional `providers.api_key_env` overrides this: when set, `upstream_request_headers()` reads that environment variable and sends it as `Authorization: Bearer <value>` without the Console org header.
-- Direct provider secrets live only in `/home/ubuntu/ai-gateway/.env` (mode `600`, loaded by `docker-compose.yml` `env_file`). Restarting the container reloads bind-mounted app code; changing `.env` requires recreating the container (`sudo docker compose up -d --force-recreate`).
+- Direct provider secrets live only in `/home/ubuntu/ai-gateway/.env` (mode `600`, loaded by `docker-compose.yml` `env_file`). The `./app:/app` bind mount was removed in commit `c2d0a50`; app code is now baked into the GHCR image. Restarting the container reloads only the (now-pinned) GHCR image and `.env`; changing `.env` requires `sudo docker compose up -d --force-recreate`.
 - `freeai` (`https://api.free.ai/v1`, `domain=free.ai`, `api_key_env=FREEAI_API_KEY`, `manual_override=1`, `is_free=1`, `rpm_limit=60`, `daily_limit=30000`) exposes 14 self-hosted `$0` models as direct `freeai/<model>` routes and as lower-priority candidates in `firm/fast`, `firm/coding`, `firm/reasoning`, `firm/vision`, and `firm/auto`. Catalog sync preserves these rows because `manual_override=1`.
 - Free.ai MCP (`https://free.ai/mcp`) is a separate Streamable HTTP endpoint and is not proxied by the gateway.
 
