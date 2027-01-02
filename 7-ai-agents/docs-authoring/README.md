@@ -41,7 +41,7 @@ Memory/
 
 ## Checklist before committing
 
-- [ ] `firm-docs check` passes (headings, modularity, no tabs)
+- [ ] `firm-docs check` passes (headings, modularity, no tabs) — uses backup binary `firm-docs.bak_*` when the search-CLI is active
 - [ ] the index `README.md` links the new file
 - [ ] commands were actually run, or are marked unverified
-- [ ] committed as yourself: `firm-docs commit -m "..." --agent <slug>`
+- [ ] committed as yourself: `firm-docs.bak_* commit -m "..." --agent <slug>` (the active `firm-docs` is a search-only CLI; authoring uses the backup binary)

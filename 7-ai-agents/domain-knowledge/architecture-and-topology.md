@@ -65,6 +65,7 @@ of Authelia. If any of the three is unhealthy, the correct symptom is a 502/500 
 | Host scripts | `/usr/local/bin`, `/usr/local/lib` |
 | Code intelligence index | `/var/lib/firm-code-intel/index.db` (SQLite FTS5) |
 | MCP servers | `/usr/local/bin/firm-code-intel-mcp` (stdio protocol) |
+| AI gateway guard | `firm-ai-gateway-guard.service/timer` — synthetic completion probe + Brevo alert egress, runs every 15 min on a1 |
 | Knowledge graph data | `/var/lib/firm-graphify/` (graph.json, graph.html, stage/) |
 | GitHub backup state | `/var/lib/firm-github-backup/` (last-run.json) |
 | Redacted mirrors | `/var/lib/firm-repo-mirrors/firm-config-history-public/` |

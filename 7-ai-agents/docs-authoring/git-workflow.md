@@ -7,9 +7,14 @@ wrote them, with machine-readable trailers, so any sentence can be traced to a r
 
 ## Commit
 
+> Note: `/usr/local/bin/firm-docs` was replaced 2026-12-31 with a search-only CLI
+> (queries the micro-2 RAG API). The authoring/commit commands below live in the
+> backup binary `/usr/local/bin/firm-docs.bak_20261224T181547Z`; use that path for
+> `commit`, `check`, `new`, `log`, and `status`.
+
 ```bash
-firm-docs commit -m "document redis bind failure" --agent it-admin-agent
-firm-docs commit -m "record INC-2026-12-14-13" --paths incidents/INC-2026-12-14-13.md
+firm-docs.bak_20261224T181547Z commit -m "document redis bind failure" --agent it-admin-agent
+firm-docs.bak_20261224T181547Z commit -m "record INC-2026-12-14-13" --paths incidents/INC-2026-12-14-13.md
 ```
 
 - Identity is chosen from `--agent` (slug or email), else `$FIRM_AGENT`, else git config.
@@ -33,10 +38,13 @@ Authored-At: 2026-12-14T19:20:00Z
 ## Trace an entry
 
 ```bash
-firm-docs log -n 20 --path 6-services/authelia
+firm-docs.bak_20261224T181547Z log -n 20 --path 6-services/authelia
 git -C /home/ubuntu/Memory log --format='%h %an <%ae>%n  %s%n  %b' -- 6-services/authelia
-git -C /home/ubuntu/Memory log --grep='Run-Id: <id>' --all
+git -C /home/ubuntu/Memory log --grep='Run-Id: <id>' -- all
 ```
+
+The search-only `firm-docs` CLI (RAG search) is documented in
+[6-services/firm-docs-rag.md](../../6-services/firm-docs-rag.md).
 
 ## Rules
 

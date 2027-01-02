@@ -87,8 +87,28 @@ shell (`200`), which is what the Uptime Kuma monitor probes.
   and deletes archived sessions older than 10 days via
   `/usr/local/bin/opencode-session-purge`.
 
+## Credential sync
+
+- Credential sync: `/usr/local/bin/opencode-cred-sync.sh` (selector fixed 2027-01-02:
+  `active=1 order by time_updated desc limit 1` on the `opencode` table,
+  so the latest active credential row is picked instead of an arbitrary row).
+  Runs via `opencode-cred-sync.timer` every 10 minutes; syncs credentials
+  from OpenCode Console (`opencode.ai`) to the a1 agent store and the
+  `paperclip` container store. The selector change resolves the incident where
+  an inactive `opencode` Personal row caused gateway 401s after console
+  re-login (see `incident-ai-gateway-console-401-2027-01-02.md`).
+- `firm-cred-sync-failure.service` — oneshot unit that runs
+  `/usr/local/bin/firm-ai-gateway-guard cred-check --sync-failed`, fired when
+  `opencode-cred-sync.service` fails.
+- `firm-ai-gateway-guard.service/timer` — synthetic completion probe +
+  cred-sync health check, every 15 min on a1; alerts once per incident via
+  Brevo egress (`firm_alert_egress`).
+
 ## Change history
 
 - 2026-12-24: Added `opencode-mobile.rohan.run.place` vhost, removed IP
   allowlist in favor of OpenCode password auth, added Uptime Kuma monitor #44,
   and documented the setup.
+- 2027-01-02: Credential sync selector fixed to `active=1 order by time_updated
+  desc limit 1`; `firm-ai-gateway-guard` service/timer and
+  `firm-cred-sync-failure.service` added (see guard rollout in architecture).

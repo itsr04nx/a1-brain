@@ -11,7 +11,11 @@ troubleshooting page. The flat [services-map.md](services-map.md) remains as the
 | Authelia / ingress / SSO | [authelia/README.md](authelia/README.md) | nginx, Authelia, Redis sessions, LLDAP dependency |
 | Mail | [mail/README.md](mail/README.md) | docker-mailserver, SnappyMail, firm-mail bridge, aliases |
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Uptime Kuma, Netdata, alert routing, severity |
-| OpenCode Host & Mobile App | [opencode/README.md](opencode/README.md) | `opencode.service` on `a1`, `opencode-mobile.rohan.run.place`, password auth, Kuma monitor #44 |
+| OpenCode Host & Mobile App | [opencode/README.md](opencode/README.md) | `opencode.service` on `a1`, `opencode-mobile.rohan.run.place`, password auth, Kuma monitor #44, opencode-cred-sync credential sync |
+| Firm offsite backup | [offsite-backup.md](offsite-backup.md) | restic to Backblaze B2, daily 04:15 UTC + jitter, B2 daily caps + cap-aware deferral, Healthchecks dead-man ping (2026-12-31) |
+| Firm stuck docker reaper | [incident-stuck-docker-stats-2027-01-02.md](incident-stuck-docker-stats-2027-01-02.md) | reaps stuck `docker stats|events|logs` clients >30 min, every 15 min timer (2027-01-02) |
+| Firm AI gateway guard | [incident-ai-gateway-console-401-2027-01-02.md](incident-ai-gateway-console-401-2027-01-02.md) | synthetic `firm/fast` completion probe + cred-sync check every 15 min on a1, Brevo alert egress (2027-01-02) |
+| Firm cred-sync failure | [incident-ai-gateway-console-401-2027-01-02.md](incident-ai-gateway-console-401-2027-01-02.md) | `firm-cred-sync-failure.service` oneshot, runs guard cred-check --sync-failed when opencode-cred-sync fails (2027-01-02) |
 | External offload Phase 1 | [external-offload-phase1-rollback.md](external-offload-phase1-rollback.md) | Cloudflare Pages, Brevo, UptimeRobot, Healthchecks, B2/restic state + rollback runbook (2026-12-31) |
 | External offload Phase 2 | [external-offload-phase2-plan.md](external-offload-phase2-plan.md) | Failover maintenance page, Actions/GHCR, Upstash audit/design (2026-12-31) |
 | Selkies exclusion | [selkies-exclusion.md](selkies-exclusion.md) | no-selkies-workspace group for service/agent accounts (2026-12-30) |
