@@ -21,6 +21,7 @@
 | `opencode-host.rohan.run.place` | Host OpenCode IDE | `127.0.0.1:4096` | Admin SSO | `WorkingDirectory=/home/ubuntu/Workspace`, `snapshots: false` |
 | `opencode-mobile.rohan.run.place` | OpenCode Mobile App | `172.30.0.1:4096` | OpenCode Basic auth (`opencode` + server password) | No Authelia, no IP allowlist; TLS only; see [OpenCode runbook](opencode/README.md) |
 | `jobs.rohan.run.place` | Scheduled Jobs & Audit | `172.18.0.1:17172` | Internal + Admins | Controls systemd timers incl. `homelab-ai-gateway-log-archive` |
+| `myai.rohan.run.place` | MyAI Copilot | `172.18.0.1:17177` | Remote-User SSO | React+Vite+TS frontend, Python API unchanged; app.py serves dist/ |
 | *(internal)* `172.30.0.1:17175` | Alert Ingest → IT Admin Agent | `homelab-alert-ingest.service` | Token (`X-Alert-Token`) | Kuma + Netdata webhooks → Paperclip `[ALERT]` tasks; see `7-ai-agents/alerting-and-incident-response.md` |
 | `db.rohan.run.place` | Firm DB Explorer (DBA) | `172.18.0.1:17174` | 2FA (`admins`, `dba`) | Autodiscovers cluster SQLite/PG/Redis/BoltDB + audited SQL/CLI console |
 | `status.rohan.run.place` | Uptime Kuma | `172.30.0.6:3001` | Public / Bypass | Email alerts via `Homelab Email Alerts` |

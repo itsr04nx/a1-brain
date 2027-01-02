@@ -68,7 +68,7 @@ No app has package.json, framework, tests, or .github/workflows today. All custo
 | firm-brand | firm-brand/run-ui brand | static + build_brand.py | index 47KB | public/internal | low | S: Astro or keep generated |
 | run-ui | run-ui a1 nginx | CSS/JS design system | index 32KB + run-ui.js/css | internal shell | high (all apps) | M: Vite library + tokens, keep CSS API |
 | authelia portal (myapps) | authelia-nginx portal.js 99KB | vanilla JS | single JS + error pages | internal SSO | critical | M: Vite+TS, careful auth |
-| myai | myai a1 systemd | Python app.py 354KB + index 301KB | monoliths | internal | high | L: split API, React+Vite or SvelteKit |
+| myai | myai a1 systemd | Python app.py + frontend/ (React+Vite+TS), dist/ + static/ | multi-file | internal | high | FE done (Wave 4, React+Vite+TS); API split still L |
 | repo-explorer | repo-explorer a1 systemd | Python package views_* + sg_chat.js 46KB | structured backend, vanilla FE | internal | medium | M: Vite FE, keep Python API |
 | db-explorer | db-explorer a1 systemd | app.py 95KB + index 95KB | monolith pair | internal, sensitive | high | M-L: Vite FE, API hardening |
 | incident-viewer | incident-viewer a1 | app.py 35KB + index 62KB | monolith pair | internal | medium | M: Vite FE template |

@@ -1,6 +1,6 @@
 # Web App Registry — Classes and Labels
 
-> **Owner:** IT Operations · **Updated:** 2026-12-23
+> **Owner:** IT Operations · **Updated:** 2027-01-02
 > Every web UI in the firm, with its class and where the code lives.
 > Class labels are also shown as badges in Repo Explorer (`repo.rohan.run.place`).
 
@@ -22,7 +22,7 @@
 | Scheduled Jobs & Audit | jobs.rohan.run.place | a1 `:17172` | `/home/ubuntu/Workspace/jobs` | Yes (transition) |
 | Firm DB Explorer | db.rohan.run.place | a1 `:17174` | `/home/ubuntu/Workspace/db-explorer` | Yes (skeletons) |
 | Incident Viewer | incidents.rohan.run.place | a1 `:17176` | `/home/ubuntu/Workspace/incident-viewer` | Yes (skeletons) |
-| MyAI Copilot | myai.rohan.run.place | a1 `:17177` | `/home/ubuntu/Workspace/myai` | Yes (skeletons) |
+| MyAI Copilot | myai.rohan.run.place | a1 `:17177` | `/home/ubuntu/Workspace/myai` | Yes (transition) |
 | Repo Explorer | repo.rohan.run.place | a1 `:17178` | `/home/ubuntu/Workspace/repo-explorer` | Yes (transition) |
 | Firm AI Gateway | ai.rohan.run.place | micro-1 `:4000` | `/home/ubuntu/ai-gateway` | Yes (skeletons) |
 | Firm Site | firm.rohan.run.place | a1 `:17178` | /home/ubuntu/Workspace/firm-site | Yes (transition) |
