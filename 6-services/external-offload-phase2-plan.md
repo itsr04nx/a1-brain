@@ -72,7 +72,7 @@ No app has package.json, framework, tests, or .github/workflows today. All custo
 | repo-explorer | repo-explorer a1 systemd | Python package views_* + sg_chat.js 46KB | structured backend, vanilla FE | internal | medium | M: Vite FE, keep Python API |
 | db-explorer | db-explorer a1 systemd | app.py 95KB + index 95KB | monolith pair | internal, sensitive | high | M-L: Vite FE, API hardening |
 | incident-viewer | incident-viewer a1 | app.py 35KB + index 62KB | monolith pair | internal | medium | M: Vite FE template |
-| jobs | jobs a1 systemd | homelab_jobs.py 57KB inline UI | single file | internal control | high | M: extract API + Vite FE |
+| jobs | jobs a1 systemd | dist/ + static/ (React+Vite+TS) | multi-file | internal control | high | C: completed |
 | browser-gateway UI | browser/gateway Docker | Python gateway + portal.html 42KB, gotos 31KB | templates | internal workspaces | critical | M: Vite FE, keep gateway API |
 | ai-gateway UI | ai-gateway micro-1 Docker | FastAPI main.py 58KB + index 107KB | monolith pair | internal | high | M: Vite FE, Actions GHCR |
 | agent-driver | browser/agent-driver | Python CLIs, no web UI | scripts | internal automation | medium | CI lint/test only, no framework |
