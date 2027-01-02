@@ -64,3 +64,44 @@ Freeai rescue stays in firm/fast permanently as a different failure domain.
 Lesson: when multiple credential rows exist for one integration, sync must
 select the active row explicitly; a healthy sync job does not prove the
 upstream accepts the synced value — test a real completion per provider.
+
+## Timeline (IST, 2027-01-02 unless stated)
+- 2026-12-31 06:50 UTC: last successful gateway completion before incident.
+- 2027-01-01 19:12 UTC: GHCR deploy; every completion after it failed
+  (129/129, 502) until the rescue, but the image was not the cause.
+- ~04:12 IST: Rohan reported gateway errors / agents dying.
+- After diagnosis: freeai rescue added to `firm/fast`, verified real
+  streaming + tool_calls completions; agents working again at lower quality.
+- ~05:31 IST: Rohan approved Google OAuth console login and device
+  approval QSKJ-XKNZ; a1 `opencode auth login` completed.
+- Then: second bug found (cred-sync selected the inactive credential row),
+  selector fixed to active latest, sync re-run.
+- 00:04 UTC (05:34 IST): resolved and verified (below).
+
+## Verification addendum
+- Console Groq, OpenRouter and Cloudflare verified with real completions
+  returning 200 from their console upstreams (z-ai / zen returned 429,
+  not 401, with freeai fallback 200).
+- Gateway 61/62 models healthy, health ok, auth_synced true.
+- GitHub uplink after the resolution commit: 16 ok / 0 errors.
+- Incident-viewer record: INC-2027-01-02-03
+  (https://incidents.rohan.run.place, file incidents/INC-2027-01-02-03.md).
+  Same-night related records: INC-2027-01-02-01 (stuck docker stats
+  overload) and INC-2027-01-02-02 (a1 disk cleanup, ff volumes to B2).
+
+## Guardrails
+Done in this incident:
+- Freeai rescue stays in `firm/fast` permanently: every tier needs at
+  least one provider outside its dominant credential domain, so a single
+  revoked credential cannot take all attempts down with it.
+- Cred-sync selector explicitly picks the active credential row
+  (`active=1 order by time_updated desc limit 1`).
+Planned / in progress in the parallel guardrail work (not claimed done here):
+- Real-completion probe per provider / credential domain: a healthy
+  health endpoint, model list or successful sync does not prove the
+  upstream accepts the credential.
+- Alerting on sustained upstream 401s and on all-attempts-failed
+  completions, quiet enough to avoid alert fatigue, so the next revoked
+  credential is detected by monitoring instead of by Rohan or dead agents.
+- Tier-composition check that fails loudly if a tier's providers all share
+  one credential domain.
