@@ -59,10 +59,9 @@ WantedBy=multi-user.target
 
 Paperclip implements an atomic concurrency gate to manage agent execution on the 2-vCPU `a1` host:
 
-- **Maximum concurrent runs**: 4 agents
-- **Previous limit**: 2 agents (increased 2026-12-25 to improve throughput)
-- **Implementation**: File descriptor lock system with 4 slots (0-3)
-- **Timeout**: 600 seconds (increased from 420s 2026-12-25)
+- **Maximum concurrent runs**: 2 agents (reduced 4 to 2 on 2026-12-29 to match a1 vCPUs)
+- **Implementation**: File descriptor lock system with 2 slots (0-1) in `/usr/local/bin/opencode-paperclip`
+- **Gate wait cap**: 300 seconds (2027-01-02, was 600s). Queueing must not consume the whole adapter run timeout: a waiter that cannot get a slot in 300s exits 75 (retryable next heartbeat/cooldown) instead of starting a run with no time left. Polling is jittered (3-6s) to stagger waiters.
 
 ### Concurrency Gate Logic
 
@@ -73,10 +72,10 @@ The gate uses an inherited file descriptor lock system to prevent race condition
 gate_dir="${HOME:-/home/paperclip}/.paperclip-run-gate"
 
 # Maximum wait time for concurrency slot
-gate_max_wait="${PAPERCLIP_GATE_WAIT_SEC:-600}"
+gate_max_wait="${PAPERCLIP_GATE_WAIT_SEC:-300}"
 
-# Try to acquire one of 4 slots (0-3)
-for i in 0 1 2 3; do
+# Try to acquire one of 2 slots (0-1)
+for i in 0 1; do
     exec 9>"$gate_dir/slot$i.lock"
     if flock -n 9; then
         acquired=1
@@ -192,3 +191,27 @@ rm -f /home/paperclip/.paperclip-run-gate/slot*.lock
 - **2026-12-25**: Increased memory limits (1536M/2560M), concurrency (4 agents), and timeout (600s)
 - **2026-12-13**: Previous configuration adjustments during CPU saturation incidents
 - **2026-12-XX**: Initial service deployment and configuration
+
+## Adapter timeout vs gate wait (2027-01-02)
+
+The adapter `timeoutSec` clock starts when Paperclip spawns the run, so time spent
+waiting for a concurrency-gate slot used to count against the 600s run timeout.
+With gate wait also capped at 600s, a queued reasoning heartbeat could time out
+before doing any work (CEO agent alert ROH-274 context).
+
+Fix, verified 2027-01-02:
+
+- Gate wait cap lowered 600s to 300s in `/usr/local/bin/opencode-paperclip`
+  (backup `/root/backups/opencode-paperclip.bak_gate300_20270102`), jittered
+  3-6s polling to stagger waiters, exit 75 on gate timeout.
+- Adapter `timeoutSec` raised per model tier via Paperclip API (partial
+  adapterConfig merge, model/command/env preserved): `firm/reasoning` 1500s
+  (Elizabeth Sinclair CEO, Priya Raghavan), `firm/coding` 1200s (George),
+  `firm/fast` 900s (all other agents). Worst case is now 300s queue + a full
+  run budget, instead of queue eating the run.
+- Reasoning heartbeat cooldowns staggered: CEO 420s, Priya 180s (Priya timer
+  interval stays 14400s; CEO heartbeat timer remains disabled, wake-on-demand).
+- Verification: CEO heartbeat invoke run `bac7ded0` succeeded in ~35s, exit 0,
+  no error; agent list re-read confirms new timeouts with model/command intact.
+- Rollback: restore wrapper backup and PATCH timeoutSec back to 600 /
+  cooldownSec back to 300.
