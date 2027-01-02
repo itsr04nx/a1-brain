@@ -32,3 +32,35 @@ Re-login OpenCode Console on a1 (ubuntu opencode auth login, device flow,
 Rohan approval) to restore console providers; cred-sync will propagate.
 Until then agents run on freeai (Qwen3-30B etc.), lower quality than console
 pool. Consider keeping freeai in firm/fast permanently as rescue.
+
+## Resolution — 2027-01-02 00:04 UTC
+Rohan approved Google OAuth console sign-in and the a1 device login
+(`opencode auth login` as ubuntu, tmux `opencode-auth`): pane showed
+"Connected to OpenCode / Done", AUTH_EXIT:0.
+Manual `opencode-cred-sync` run: Paperclip container store and host
+`paperclip` store synced 6 credentials (was 5) / 12 catalog rows;
+ai-gateway auth sync 200; sync-catalog providers 10, models 760.
+
+Second bug found during verification: the credential table now holds two
+`opencode` Personal rows (old inactive, new active). The gateway sync query
+in `/usr/local/bin/opencode-cred-sync.sh` selected an arbitrary row and sent
+the inactive credential, so console providers still returned 401 after the
+re-login. Fixed selector to `active=1 order by time_updated desc limit 1`
+(backup `opencode-cred-sync.sh.bak_20270102`), re-ran sync (auth sync 200).
+
+Verified real completions after fix:
+- console-groq/openai/gpt-oss-20b 200 from console-groq upstream.
+- console-openrouter/openrouter/free 200 from console-openrouter upstream.
+- console-z-ai/glm-4.7-flash: upstream 429 overloaded (not 401), freeai
+  fallback 200.
+- opencode/deepseek-v4.1-flash-free: upstream 429 free usage limit (not
+  401), freeai fallback 200, provider paused 6h by gateway.
+- firm/fast, firm/coding, firm/reasoning 200; firm/fast tool_calls and
+  streaming 200.
+- Gateway health ok, auth_synced true. a1 load ~0.9, 0 failed units,
+  Paperclip up, auth 200, paperclip/myapps 302.
+
+Freeai rescue stays in firm/fast permanently as a different failure domain.
+Lesson: when multiple credential rows exist for one integration, sync must
+select the active row explicitly; a healthy sync job does not prove the
+upstream accepts the synced value — test a real completion per provider.
